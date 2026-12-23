@@ -12,7 +12,10 @@ A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and serv
 - **A thin wrapper.** The generator and the gRPC implementation are Blood's, so their bugs and limits are too. This adds a protoc plugin around them.
 - **Not tested against other gRPC implementations.** The tests call a generated server with a generated client.
 - **A server needs a port of its own.** Blood serves gRPC over HTTP/2 and its web apps, Connect's included, over HTTP/1.1.
-- **Some names are refused:** those that clash with generated ones, such as a message `PetsClient` beside a service `Pets`.
+- **Some names are refused:** those that clash with generated ones, such as a message `PetsClient` beside a service `Pets`, or methods `Foo` and `RpcFoo` in one service.
+- **Some names give code that doesn't compile.** Blood keeps the namespaces `grpc`, `proto`, `http` and `std` for its own packages, so a schema in `grpc.health.v1` can't be used. Nor can a method named `_1`, or `Self` beside `SelfPending`.
+- **Messages without a package can be mixed up.** If the package that uses one has a message of the same name, the generated code uses that one instead, without an error. Give every file a package.
+- **Generate all files of a package together**, as `buf generate` does. They share code that is written only once.
 
 Not affiliated with Blood or gRPC.
 
@@ -66,7 +69,7 @@ Then run `blood pkg lock`.
 
 ## Use
 
-A server implements the trait generated for its service:
+A server implements the trait generated for its service. This one has a single method, `GetPet`:
 
 ```blood
 struct Shelter {}

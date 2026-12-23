@@ -10,19 +10,30 @@ pub fn main() needs { std.sys.Stdio, std.sys.Process } fails { std.sys.IoError }
 
 /// A `.grpc.blood` for each file asked for that has services.
 priv fn generate(request: protoc_gen.Request) -> Vec<protoc_gen.Output> fails { protoc_gen.Refusal } {
-    let schema = checked(request.schema)?
+    check_names(request)?
     let out: Vec<protoc_gen.Output> = []
     for path in request.asked {
-        let .Some(file) = proto.gen.generate_grpc_file(schema, path) else { continue }
+        let .Some(file) = proto.gen.generate_grpc_file(request.schema, path) else { continue }
         out.push(protoc_gen.Output { path: file.output_path.clone(), content: with_header(path, file.content) })
     }
     out
 }
 
-/// `schema`, unless its names clash with those of the gRPC code. `protoc_gen` only checks the names of messages.
-priv fn checked(schema: proto.gen.Schema) -> proto.gen.Schema fails { protoc_gen.Refusal } {
-    let built = proto.gen.build_schema_from_descriptor_grpc(proto.gen.encode_descriptor_set(schema, proto.gen.EmitProtoOptions {}))
-    built.schema ?? fail protoc_gen.Refusal { why: proto.gen.render_diagnostics(built.diagnostics) }
+/// Refuses names that clash with those of the gRPC code, which `protoc_gen` doesn't check. A clash between files that are
+/// only imported is left alone, as no gRPC code is written for them.
+priv fn check_names(request: protoc_gen.Request) fails { protoc_gen.Refusal } {
+    let bytes = proto.gen.encode_descriptor_set(request.schema, proto.gen.EmitProtoOptions {})
+    let clashes: Vec<proto.gen.Diagnostic> = []
+    for d in proto.gen.build_schema_from_descriptor_grpc(bytes).diagnostics {
+        let other = if d.related is .Some(r) { r.file.clone() } else { "" }
+        if is_asked(request, d.file) || is_asked(request, other) { clashes.push(d.clone()) }
+    }
+    if !clashes.is_empty() { fail protoc_gen.Refusal { why: proto.gen.render_diagnostics(clashes) } }
+}
+
+priv fn is_asked(request: protoc_gen.Request, path: str) -> bool {
+    for asked in request.asked { if asked == path { return true } }
+    false
 }
 
 /// `content` with a first line that doesn't change with the version of protoc or buf, as its hash of the descriptor would.

@@ -3,8 +3,11 @@ namespace mutants
 
 priv struct Mutant { bug: str, from: str, to: str }
 
-priv const MUTANTS: [Mutant; 3] = [
+priv const MUTANTS: [Mutant; 6] = [
     Mutant { bug: "keeps the descriptor's hash in the first line", from: "content: with_header(path, file.content)", to: "content: file.content.clone()" },
     Mutant { bug: "writes code for files not asked for", from: "for path in request.asked {", to: "for f in request.schema.files { let path = f.path.clone()" },
     Mutant { bug: "takes a schema that clashes with the gRPC code", from: "build_schema_from_descriptor_grpc(", to: "build_schema_from_descriptor(" },
+    Mutant { bug: "refuses a clash in a file not asked for", from: "if is_asked(request, d.file) || is_asked(request, other) {", to: "if true {" },
+    Mutant { bug: "misses a clash that is reported in the other file", from: " || is_asked(request, other)", to: "" },
+    Mutant { bug: "misses a clash that is reported in the file asked for", from: "is_asked(request, d.file) || ", to: "" },
 ]

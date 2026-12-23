@@ -34,3 +34,20 @@ test "a schema whose names clash with the gRPC code is refused" {
     let .Err(why) = generated([("a.proto", source)], ["a.proto"]) else { assert false; return }
     assert why.contains("typed gRPC client")
 }
+
+test "a clash in a file that is only imported is left alone" {
+    let a = "syntax = \"proto3\";\npackage a;\nimport \"b.proto\";\nservice A { rpc Go(b.Resp) returns (b.Resp); }\n"
+    let b = "syntax = \"proto3\";\npackage b;\nmessage Resp {}\nmessage SClient {}\nservice S { rpc Go(Resp) returns (Resp); }\n"
+    let .Ok(files) = generated([("a.proto", a.clone()), ("b.proto", b.clone())], ["a.proto"]) else { assert false; return }
+    assert files.len() == 1
+    let .Err(why) = generated([("a.proto", a), ("b.proto", b)], ["a.proto", "b.proto"]) else { assert false; return }
+    assert why.starts_with("b.proto")
+}
+
+test "a clash between a file asked for and another is refused" {
+    let a = "syntax = \"proto3\";\npackage p;\nmessage SClient {}\n"
+    let b = "syntax = \"proto3\";\npackage p;\nimport \"a.proto\";\nservice S { rpc Go(SClient) returns (SClient); }\n"
+    for asked in ["a.proto", "b.proto"] {
+        assert generated([("a.proto", a.clone()), ("b.proto", b.clone())], [asked.clone()]) is .Err(_)
+    }
+}
