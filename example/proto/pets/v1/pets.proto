@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package pets.v1;
+
+import "money/money.proto";
+
+// Pets has a method of each shape.
+service Pets {
+  rpc GetPet(GetPetRequest) returns (Pet);
+  rpc WatchPets(WatchPetsRequest) returns (stream Pet);
+  rpc PriceAll(stream Pet) returns (money.Price);
+  // Match is a word Blood keeps for itself.
+  rpc Match(stream MatchRequest) returns (stream Pet);
+}
+
+message GetPetRequest {
+  int64 pet_id = 1;
+}
+
+message WatchPetsRequest {
+  repeated string names = 1;
+}
+
+message MatchRequest {
+  string name = 1;
+}
+
+message Pet {
+  int64 pet_id = 1;
+  string name = 2;
+}
