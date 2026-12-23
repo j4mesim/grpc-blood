@@ -1,0 +1,13 @@
+# The tools this repo is built and tested with. Sourced by the other scripts.
+BLOOD_VERSION=0.0.19
+BLOOD_SHA256=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8
+BUF_VERSION=1.61.0
+BUF_SHA256=d82849eca790bacb5b8885a027f31bbfbfdf72b2d93bc82bda8cb2ca20e4faca
+CONNECT_BLOOD_COMMIT=aa6d08af93ceb950424177a75e8ad2b84cd044f7 # v0.5.1, for protoc-gen-blood
+
+tools=$root/target/tools
+export PATH="$tools/blood:$tools/buf:$HOME/.blood/bin:$PATH"
+
+has_blood() { [[ $(blood --version 2>/dev/null) == "blood $BLOOD_VERSION "* ]]; }
+has_buf() { [[ $(buf --version 2>/dev/null) == "$BUF_VERSION" ]]; }
+has_connect_blood() { [[ $(git -C "$tools/connect-blood" rev-parse HEAD 2>/dev/null) == "$CONNECT_BLOOD_COMMIT" ]]; }

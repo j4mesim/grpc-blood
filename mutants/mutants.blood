@@ -1,0 +1,10 @@
+/// The bugs: in `plugin/main.blood`, the one place that reads `from` becomes `to`.
+namespace mutants
+
+priv struct Mutant { bug: str, from: str, to: str }
+
+priv const MUTANTS: [Mutant; 3] = [
+    Mutant { bug: "keeps the descriptor's hash in the first line", from: "content: with_header(path, file.content)", to: "content: file.content.clone()" },
+    Mutant { bug: "writes code for files not asked for", from: "for path in request.asked {", to: "for f in request.schema.files { let path = f.path.clone()" },
+    Mutant { bug: "takes a schema that clashes with the gRPC code", from: "build_schema_from_descriptor_grpc(", to: "build_schema_from_descriptor(" },
+]

@@ -1,0 +1,149 @@
+/// The generated client calls the generated server over a real socket, once for each shape of call.
+namespace example
+
+/// Prices a pet at 100 cents. `prices` holds the total so far of each `price_all` that is still open.
+priv struct Shelter { prices: std.Map<u32, i64> }
+
+impl pets.v1.PetsServer for Shelter {
+    fn rpc_get_pet(mut _s: Shelter, mut _ctx: grpc.ServerContext, req: pets.v1.GetPetRequest) -> std.Option<pets.v1.Pet> fails { grpc.Status } {
+        if req.pet_id == 0 { fail grpc.Status.not_found("no such pet") }
+        .Some(pets.v1.Pet { pet_id: req.pet_id, name: "Rex" })
+    }
+
+    fn rpc_watch_pets(mut _s: Shelter, mut ctx: grpc.ServerContext, req: pets.v1.WatchPetsRequest, mut out: grpc.ServerSink<pets.v1.Pet>) fails { grpc.Status } {
+        for name in req.names { out.send(ctx, pets.v1.Pet { name: name.clone() })? }
+        if req.names.len() == 1 { fail grpc.Status.not_found("only one pet") }
+        ctx.finish(grpc.Status.ok())
+    }
+
+    fn rpc_price_all_open(mut s: Shelter, mut ctx: grpc.ServerContext) fails { grpc.Status } { s.prices.insert(ctx.id(), 0) }
+
+    fn rpc_price_all_message(mut s: Shelter, mut ctx: grpc.ServerContext, _msg: pets.v1.Pet) fails { grpc.Status } {
+        s.prices.insert(ctx.id(), (s.prices.get(ctx.id()) ?? 0) + 100)
+    }
+
+    fn rpc_price_all_end(mut s: Shelter, mut ctx: grpc.ServerContext) -> std.Option<money.Price> fails { grpc.Status } {
+        .Some(money.Price { cents: s.prices.get(ctx.id()) ?? 0 })
+    }
+
+    fn rpc_price_all_close(mut s: Shelter, ctx: grpc.ServerContext, _end: grpc.ServerEnd) { let _ = s.prices.remove(ctx.id()) }
+
+    fn rpc_match_open(mut _s: Shelter, mut _ctx: grpc.ServerContext) fails { grpc.Status } {}
+
+    fn rpc_match_message(mut _s: Shelter, mut ctx: grpc.ServerContext, msg: pets.v1.MatchRequest, mut out: grpc.ServerSink<pets.v1.Pet>) fails { grpc.Status } {
+        out.send(ctx, pets.v1.Pet { name: msg.name.clone() })?
+    }
+
+    fn rpc_match_end(mut _s: Shelter, mut ctx: grpc.ServerContext, mut _out: grpc.ServerSink<pets.v1.Pet>) fails { grpc.Status } { ctx.finish(grpc.Status.ok()) }
+
+    fn rpc_get_pet_close(mut _s: Shelter, _ctx: grpc.ServerContext, _end: grpc.ServerEnd) {}
+    fn rpc_watch_pets_close(mut _s: Shelter, _ctx: grpc.ServerContext, _end: grpc.ServerEnd) {}
+    fn rpc_match_close(mut _s: Shelter, _ctx: grpc.ServerContext, _end: grpc.ServerEnd) {}
+}
+
+/// Serves the first client of `listener` until it leaves, for at most five seconds.
+priv fn serve_one(listener: std.os.Fd) -> bool needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let accepted: std.Option<std.os.Fd> = try { .Some(std.sys.Net.accept(listener)?) } catch { _ => .None }
+    let .Some(peer) = accepted else { return false }
+    let socket: http.H2Socket = try { http.H2Socket.accept(move peer, http.H2Config.streaming())? } catch { _ => return false }
+    let conn = grpc.ServerConnection.new(move socket, pets.v1.PetsDispatcher.new(Shelter { prices: std.Map.new<u32, i64>() }))
+    let end = std.sys.Clock.now() + 5_000_000_000
+    while !conn.is_closed() && std.sys.Clock.now() < end { conn.poll(std.sys.Clock.now() + 2_000_000) }
+    let left = conn.is_closed()
+    conn.close()
+    left
+}
+
+@derive(Copy)
+priv enum Call { GetPet, WatchPets, PriceAll, Match }
+
+priv fn call(what: Call, mut client: pets.v1.PetsClient, mut lines: std.Vec<str>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    match what {
+        .GetPet => {
+            let pet = client.get_pet(pets.v1.GetPetRequest { pet_id: 7 })?
+            lines.push("${pet.pet_id} ${pet.name}")
+            let _ = client.get_pet(pets.v1.GetPetRequest {})?
+        },
+        .WatchPets => {
+            watch(mut client, ["Rex", "Tom"], mut lines)?
+            watch(mut client, ["Rex"], mut lines)?
+        },
+        .PriceAll => {
+            let pricing = client.price_all()?
+            defer pricing.close(mut client)
+            for name in ["Rex", "Tom", "Ada"] { pricing.send(mut client, pets.v1.Pet { name: name.clone() })? }
+            pricing.finish(mut client)?
+            lines.push("${pricing.recv(mut client)?.cents} cents")
+        },
+        // Each answer is read before the next request is sent, so both sides stream at once.
+        .Match => {
+            let matching = client.r#match()?
+            defer matching.close(mut client)
+            for name in ["Rex", "Tom"] {
+                matching.send(mut client, pets.v1.MatchRequest { name: name.clone() })?
+                if matching.recv(mut client)? is .Some(pet) { lines.push(pet.name.clone()) }
+            }
+            matching.finish(mut client)?
+            lines.push("ended: ${matching.recv(mut client)? is .None}")
+        },
+    }
+}
+
+priv fn watch(mut client: pets.v1.PetsClient, names: [str], mut lines: std.Vec<str>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    let watching = client.watch_pets(pets.v1.WatchPetsRequest { names: names.to_vec() })?
+    defer watching.close(mut client)
+    while watching.recv(mut client)? is .Some(pet) { lines.push(pet.name.clone()) }
+    lines.push("the end")
+}
+
+/// What `call` saw, and then its error.
+priv fn connect_and_call(port: u16, what: Call) -> std.Vec<str> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
+    let lines: std.Vec<str> = []
+    try {
+        let config = grpc.ChannelConfig.cleartext("127.0.0.1", port)?.with_private_ips().with_default_timeout_ms(3_000)
+        let client = pets.v1.PetsClient.new(grpc.Channel.open(move config)?)
+        defer pets.v1.PetsClient.close(move client)
+        call(what, mut client, mut lines)?
+    } catch { e => lines.push("failed: ${e.message}") }
+    lines
+}
+
+/// The lines of a client that made one `Call`, and whether the server saw it leave.
+priv fn seen(what: Call) -> std.Vec<str> needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, std.tasks.Tasks,
+} fails { std.sys.IoError } {
+    let listener: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions { backlog: 4 })?
+    defer { std.sys.Net.close(move listener) ?? () }
+    let port = std.sys.Net.local_port(listener)?
+    scope {
+        let client = fork { connect_and_call(port, what) }
+        let left = serve_one(listener)
+        let lines = std.tasks.Task.join_ok<std.Vec<str>>(move client)
+        lines.push("left: ${left}")
+        lines
+    }
+}
+
+test "a call with one request and one answer" {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+        assert seen(.GetPet)? == ["7 Rex", "failed: no such pet", "left: true"]
+    }
+}
+
+test "a stream of answers, which may end in an error" {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+        assert seen(.WatchPets)? == ["Rex", "Tom", "the end", "Rex", "failed: only one pet", "left: true"]
+    }
+}
+
+test "a stream of requests" {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+        assert seen(.PriceAll)? == ["300 cents", "left: true"]
+    }
+}
+
+test "both sides stream at once" {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+        assert seen(.Match)? == ["Rex", "Tom", "ended: true", "left: true"]
+    }
+}

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# setup.sh installs the pinned Blood, buf and connect-blood into target/tools, where check.sh looks first. A
+# tool whose version already matches is left alone.
+#
+#   bash scripts/setup.sh
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+source "$root/scripts/versions.sh"
+
+if [[ $(uname -sm) != "Linux x86_64" ]]; then
+	echo "setup.sh only knows Linux x86_64; install Blood $BLOOD_VERSION and buf $BUF_VERSION yourself" >&2
+	exit 1
+fi
+
+# fetch URL SHA256 FILE: downloads a file and checks it.
+fetch() {
+	mkdir -p "$(dirname "$3")"
+	curl -fsSL -o "$3" "$1"
+	echo "$2  $3" | sha256sum -c --quiet
+}
+
+if ! has_blood; then
+	fetch "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz" \
+		"$BLOOD_SHA256" "$tools/blood.tar.gz"
+	mkdir -p "$tools/blood" && tar xzf "$tools/blood.tar.gz" -C "$tools/blood"
+fi
+if ! has_buf; then
+	fetch "https://github.com/bufbuild/buf/releases/download/v$BUF_VERSION/buf-Linux-x86_64" "$BUF_SHA256" "$tools/buf/buf"
+	chmod +x "$tools/buf/buf"
+fi
+if ! has_connect_blood; then
+	[[ -d $tools/connect-blood ]] || git init -q "$tools/connect-blood"
+	git -C "$tools/connect-blood" fetch -q --depth 1 https://github.com/j4mesim/connect-blood "$CONNECT_BLOOD_COMMIT"
+	git -C "$tools/connect-blood" checkout -q FETCH_HEAD
+fi
+hash -r
+has_blood && has_buf && has_connect_blood
