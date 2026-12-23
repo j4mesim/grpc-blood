@@ -14,6 +14,18 @@ impl grpc.Decoder<GetPetRequest> for GetPetRequestDecoder {
     }
 }
 
+pub struct WatchPetsRequestDecoder {}
+
+impl grpc.Decoder<WatchPetsRequest> for WatchPetsRequestDecoder {
+    fn decode_message(_d: WatchPetsRequestDecoder, data: [u8], max_bytes: u64) -> WatchPetsRequest fails { grpc.Status } {
+        try {
+            WatchPetsRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+        } catch {
+            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+        }
+    }
+}
+
 pub struct MatchRequestDecoder {}
 
 impl grpc.Decoder<MatchRequest> for MatchRequestDecoder {
@@ -38,18 +50,6 @@ impl grpc.Decoder<Pet> for PetDecoder {
     }
 }
 
-pub struct WatchPetsRequestDecoder {}
-
-impl grpc.Decoder<WatchPetsRequest> for WatchPetsRequestDecoder {
-    fn decode_message(_d: WatchPetsRequestDecoder, data: [u8], max_bytes: u64) -> WatchPetsRequest fails { grpc.Status } {
-        try {
-            WatchPetsRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
-        } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
-        }
-    }
-}
-
 pub struct PriceDecoder {}
 
 impl grpc.Decoder<money.Price> for PriceDecoder {
@@ -65,16 +65,16 @@ impl grpc.Decoder<money.Price> for PriceDecoder {
 pub trait PetsServer {
     fn rpc_get_pet(mut h: Self, mut ctx: grpc.ServerContext, req: GetPetRequest) -> std.Option<Pet> fails { grpc.Status };
     fn rpc_get_pet_close(mut h: Self, ctx: grpc.ServerContext, end: grpc.ServerEnd);
-    fn rpc_match_open(mut h: Self, mut ctx: grpc.ServerContext) fails { grpc.Status };
-    fn rpc_match_message(mut h: Self, mut ctx: grpc.ServerContext, msg: MatchRequest, mut out: grpc.ServerSink<Pet>) fails { grpc.Status };
-    fn rpc_match_end(mut h: Self, mut ctx: grpc.ServerContext, mut out: grpc.ServerSink<Pet>) fails { grpc.Status };
-    fn rpc_match_close(mut h: Self, ctx: grpc.ServerContext, end: grpc.ServerEnd);
+    fn rpc_watch_pets(mut h: Self, mut ctx: grpc.ServerContext, req: WatchPetsRequest, mut out: grpc.ServerSink<Pet>) fails { grpc.Status };
+    fn rpc_watch_pets_close(mut h: Self, ctx: grpc.ServerContext, end: grpc.ServerEnd);
     fn rpc_price_all_open(mut h: Self, mut ctx: grpc.ServerContext) fails { grpc.Status };
     fn rpc_price_all_message(mut h: Self, mut ctx: grpc.ServerContext, msg: Pet) fails { grpc.Status };
     fn rpc_price_all_end(mut h: Self, mut ctx: grpc.ServerContext) -> std.Option<money.Price> fails { grpc.Status };
     fn rpc_price_all_close(mut h: Self, ctx: grpc.ServerContext, end: grpc.ServerEnd);
-    fn rpc_watch_pets(mut h: Self, mut ctx: grpc.ServerContext, req: WatchPetsRequest, mut out: grpc.ServerSink<Pet>) fails { grpc.Status };
-    fn rpc_watch_pets_close(mut h: Self, ctx: grpc.ServerContext, end: grpc.ServerEnd);
+    fn rpc_match_open(mut h: Self, mut ctx: grpc.ServerContext) fails { grpc.Status };
+    fn rpc_match_message(mut h: Self, mut ctx: grpc.ServerContext, msg: MatchRequest, mut out: grpc.ServerSink<Pet>) fails { grpc.Status };
+    fn rpc_match_end(mut h: Self, mut ctx: grpc.ServerContext, mut out: grpc.ServerSink<Pet>) fails { grpc.Status };
+    fn rpc_match_close(mut h: Self, ctx: grpc.ServerContext, end: grpc.ServerEnd);
 }
 
 pub struct PetsClient {
@@ -120,32 +120,23 @@ pub fn PetsClient.get_pet_reply_with(mut c: PetsClient, req: GetPetRequest, move
     )?
 }
 
-pub struct PetsMatchCall {
-    priv tx: grpc.CallSender
+pub struct PetsWatchPetsStream {
     priv rx: grpc.CallReceiver
 }
 
-pub fn PetsClient.r#match(mut c: PetsClient) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.watch_pets(mut c: PetsClient, req: WatchPetsRequest) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
-    PetsClient.match_with(mut c, move opts)?
+    PetsClient.watch_pets_with(mut c, req, move opts)?
 }
 
-pub fn PetsClient.match_with(mut c: PetsClient, move opts: grpc.CallOptions) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
-    let (tx, rx) = grpc.Channel.bidi_stream(mut c.channel, PETS_MATCH.path, move opts)?
-    PetsMatchCall { tx, rx }
+pub fn PetsClient.watch_pets_with(mut c: PetsClient, req: WatchPetsRequest, move opts: grpc.CallOptions) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    let wire: std.Vec<u8> = WatchPetsRequest.encode(req)
+    let rx: grpc.CallReceiver = grpc.Channel.server_stream(mut c.channel, PETS_WATCH_PETS.path, wire.view_of(), move opts)?
+    PetsWatchPetsStream { rx }
 }
 
-pub fn PetsMatchCall.send(mut call: PetsMatchCall, mut c: PetsClient, msg: MatchRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
-    let wire: std.Vec<u8> = MatchRequest.encode(msg)
-    grpc.Channel.send(mut c.channel, call.tx, wire.view_of())?
-}
-
-pub fn PetsMatchCall.finish(mut call: PetsMatchCall, mut c: PetsClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
-    grpc.Channel.half_close(mut c.channel, call.tx)?
-}
-
-pub fn PetsMatchCall.recv(mut call: PetsMatchCall, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
-    grpc.internal.typed_recv(mut c.channel, call.rx,
+pub fn PetsWatchPetsStream.recv(mut s: PetsWatchPetsStream, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    grpc.internal.typed_recv(mut c.channel, s.rx,
         |data: [u8], max_bytes: u64| -> std.Result<Pet, grpc.Status> {
             try {
                 let value: Pet = grpc.Decoder.decode_message(PetDecoder {}, data, max_bytes)?
@@ -155,28 +146,28 @@ pub fn PetsMatchCall.recv(mut call: PetsMatchCall, mut c: PetsClient) -> std.Opt
     )?
 }
 
-pub fn PetsMatchCall.receiver(move call: PetsMatchCall) -> grpc.Receiver<Pet, PetDecoder> {
-    grpc.Receiver.new<Pet, PetDecoder>(call.rx, PetDecoder {})
+pub fn PetsWatchPetsStream.headers(s: PetsWatchPetsStream, c: PetsClient) -> std.Option<grpc.Metadata> {
+    grpc.Channel.headers(c.channel, s.rx)
 }
 
-pub fn PetsMatchCall.receiver_with<D: grpc.Decoder<Pet>>(move call: PetsMatchCall, move decoder: D) -> grpc.Receiver<Pet, D> {
-    grpc.Receiver.new<Pet, D>(call.rx, move decoder)
+pub fn PetsWatchPetsStream.trailers(s: PetsWatchPetsStream, c: PetsClient) -> grpc.Metadata {
+    grpc.Channel.trailers(c.channel, s.rx)
 }
 
-pub fn PetsMatchCall.headers(call: PetsMatchCall, c: PetsClient) -> std.Option<grpc.Metadata> {
-    grpc.Channel.headers(c.channel, call.rx)
+pub fn PetsWatchPetsStream.cancel(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    grpc.Channel.cancel(mut c.channel, s.rx)
 }
 
-pub fn PetsMatchCall.trailers(call: PetsMatchCall, c: PetsClient) -> grpc.Metadata {
-    grpc.Channel.trailers(c.channel, call.rx)
+pub fn PetsWatchPetsStream.close(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    grpc.Channel.release(mut c.channel, s.rx)
 }
 
-pub fn PetsMatchCall.cancel(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
-    grpc.Channel.cancel(mut c.channel, call.rx)
+pub fn PetsWatchPetsStream.receiver(move s: PetsWatchPetsStream) -> grpc.Receiver<Pet, PetDecoder> {
+    grpc.Receiver.new<Pet, PetDecoder>(s.rx, PetDecoder {})
 }
 
-pub fn PetsMatchCall.close(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
-    grpc.Channel.release(mut c.channel, call.rx)
+pub fn PetsWatchPetsStream.receiver_with<D: grpc.Decoder<Pet>>(move s: PetsWatchPetsStream, move decoder: D) -> grpc.Receiver<Pet, D> {
+    grpc.Receiver.new<Pet, D>(s.rx, move decoder)
 }
 
 pub struct PetsPriceAllCall {
@@ -243,23 +234,32 @@ pub fn PetsPriceAllCall.close(mut call: PetsPriceAllCall, mut c: PetsClient) nee
     grpc.Channel.release(mut c.channel, call.rx)
 }
 
-pub struct PetsWatchPetsStream {
+pub struct PetsMatchCall {
+    priv tx: grpc.CallSender
     priv rx: grpc.CallReceiver
 }
 
-pub fn PetsClient.watch_pets(mut c: PetsClient, req: WatchPetsRequest) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.r#match(mut c: PetsClient) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
-    PetsClient.watch_pets_with(mut c, req, move opts)?
+    PetsClient.match_with(mut c, move opts)?
 }
 
-pub fn PetsClient.watch_pets_with(mut c: PetsClient, req: WatchPetsRequest, move opts: grpc.CallOptions) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
-    let wire: std.Vec<u8> = WatchPetsRequest.encode(req)
-    let rx: grpc.CallReceiver = grpc.Channel.server_stream(mut c.channel, PETS_WATCH_PETS.path, wire.view_of(), move opts)?
-    PetsWatchPetsStream { rx }
+pub fn PetsClient.match_with(mut c: PetsClient, move opts: grpc.CallOptions) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    let (tx, rx) = grpc.Channel.bidi_stream(mut c.channel, PETS_MATCH.path, move opts)?
+    PetsMatchCall { tx, rx }
 }
 
-pub fn PetsWatchPetsStream.recv(mut s: PetsWatchPetsStream, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
-    grpc.internal.typed_recv(mut c.channel, s.rx,
+pub fn PetsMatchCall.send(mut call: PetsMatchCall, mut c: PetsClient, msg: MatchRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    let wire: std.Vec<u8> = MatchRequest.encode(msg)
+    grpc.Channel.send(mut c.channel, call.tx, wire.view_of())?
+}
+
+pub fn PetsMatchCall.finish(mut call: PetsMatchCall, mut c: PetsClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    grpc.Channel.half_close(mut c.channel, call.tx)?
+}
+
+pub fn PetsMatchCall.recv(mut call: PetsMatchCall, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    grpc.internal.typed_recv(mut c.channel, call.rx,
         |data: [u8], max_bytes: u64| -> std.Result<Pet, grpc.Status> {
             try {
                 let value: Pet = grpc.Decoder.decode_message(PetDecoder {}, data, max_bytes)?
@@ -269,39 +269,39 @@ pub fn PetsWatchPetsStream.recv(mut s: PetsWatchPetsStream, mut c: PetsClient) -
     )?
 }
 
-pub fn PetsWatchPetsStream.headers(s: PetsWatchPetsStream, c: PetsClient) -> std.Option<grpc.Metadata> {
-    grpc.Channel.headers(c.channel, s.rx)
+pub fn PetsMatchCall.receiver(move call: PetsMatchCall) -> grpc.Receiver<Pet, PetDecoder> {
+    grpc.Receiver.new<Pet, PetDecoder>(call.rx, PetDecoder {})
 }
 
-pub fn PetsWatchPetsStream.trailers(s: PetsWatchPetsStream, c: PetsClient) -> grpc.Metadata {
-    grpc.Channel.trailers(c.channel, s.rx)
+pub fn PetsMatchCall.receiver_with<D: grpc.Decoder<Pet>>(move call: PetsMatchCall, move decoder: D) -> grpc.Receiver<Pet, D> {
+    grpc.Receiver.new<Pet, D>(call.rx, move decoder)
 }
 
-pub fn PetsWatchPetsStream.cancel(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
-    grpc.Channel.cancel(mut c.channel, s.rx)
+pub fn PetsMatchCall.headers(call: PetsMatchCall, c: PetsClient) -> std.Option<grpc.Metadata> {
+    grpc.Channel.headers(c.channel, call.rx)
 }
 
-pub fn PetsWatchPetsStream.close(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
-    grpc.Channel.release(mut c.channel, s.rx)
+pub fn PetsMatchCall.trailers(call: PetsMatchCall, c: PetsClient) -> grpc.Metadata {
+    grpc.Channel.trailers(c.channel, call.rx)
 }
 
-pub fn PetsWatchPetsStream.receiver(move s: PetsWatchPetsStream) -> grpc.Receiver<Pet, PetDecoder> {
-    grpc.Receiver.new<Pet, PetDecoder>(s.rx, PetDecoder {})
+pub fn PetsMatchCall.cancel(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    grpc.Channel.cancel(mut c.channel, call.rx)
 }
 
-pub fn PetsWatchPetsStream.receiver_with<D: grpc.Decoder<Pet>>(move s: PetsWatchPetsStream, move decoder: D) -> grpc.Receiver<Pet, D> {
-    grpc.Receiver.new<Pet, D>(s.rx, move decoder)
+pub fn PetsMatchCall.close(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    grpc.Channel.release(mut c.channel, call.rx)
 }
 
 priv enum PetsDispatchState {
     GetPet { input: std.Option<GetPetRequest> },
     GetPetPending,
-    Match,
-    MatchPending,
-    PriceAll,
-    PriceAllPending,
     WatchPets { input: std.Option<WatchPetsRequest> },
     WatchPetsPending,
+    PriceAll,
+    PriceAllPending,
+    Match,
+    MatchPending,
 }
 
 priv struct PetsDispatchEntry {
@@ -325,31 +325,8 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
             h.entries.push(PetsDispatchEntry { id: call.id(), state: .GetPet { input: .None } })
             return
         }
-        if path == PETS_MATCH.path {
-            let ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-            let outcome: std.Result<(), grpc.Status> = try {
-                PetsServer.rpc_match_open(mut h.service, mut ctx)?
-                .Ok(())
-            } catch { st => .Err(st) }
-            let payloads: std.Vec<std.Vec<u8>> = []
-            let stepped: std.Result<bool, grpc.Status> = try {
-                .Ok(grpc.internal.typed_server_step(mut call, move ctx, move payloads, move outcome)?)
-            } catch { st => .Err(st) }
-            match stepped {
-                .Ok(finished) => {
-                    if finished {
-                        let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                        PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
-                    } else {
-                        h.entries.push(PetsDispatchEntry { id: call.id(), state: .Match })
-                    }
-                },
-                .Err(st) => {
-                    let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
-                    fail st
-                },
-            }
+        if path == PETS_WATCH_PETS.path {
+            h.entries.push(PetsDispatchEntry { id: call.id(), state: .WatchPets { input: .None } })
             return
         }
         if path == PETS_PRICE_ALL.path {
@@ -379,8 +356,31 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
             }
             return
         }
-        if path == PETS_WATCH_PETS.path {
-            h.entries.push(PetsDispatchEntry { id: call.id(), state: .WatchPets { input: .None } })
+        if path == PETS_MATCH.path {
+            let ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+            let outcome: std.Result<(), grpc.Status> = try {
+                PetsServer.rpc_match_open(mut h.service, mut ctx)?
+                .Ok(())
+            } catch { st => .Err(st) }
+            let payloads: std.Vec<std.Vec<u8>> = []
+            let stepped: std.Result<bool, grpc.Status> = try {
+                .Ok(grpc.internal.typed_server_step(mut call, move ctx, move payloads, move outcome)?)
+            } catch { st => .Err(st) }
+            match stepped {
+                .Ok(finished) => {
+                    if finished {
+                        let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+                        PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
+                    } else {
+                        h.entries.push(PetsDispatchEntry { id: call.id(), state: .Match })
+                    }
+                },
+                .Err(st) => {
+                    let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                    fail st
+                },
+            }
             return
         }
         fail grpc.Status.unimplemented("unknown method: ${path}")
@@ -426,49 +426,30 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
             PetsServer.rpc_get_pet_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
-        .Match => {
-            let decoded_result: std.Result<MatchRequest, grpc.Status> = try {
-                .Ok(MatchRequest.decode(payload.view_of(), proto.Options { max_message_bytes: call.max_recv_bytes(), max_unknown_bytes: call.max_recv_bytes() })?)
-            } catch {
-                proto.Error { .. } => .Err(grpc.Status.invalid_argument("invalid request message for ${PETS_MATCH.path}")),
+        .WatchPets { input } => {
+            if input is .Some(_) {
+                let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+                PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                fail grpc.Status.invalid_argument("method ${PETS_WATCH_PETS.path} expects exactly one request message; got more than one")
             }
-            let decoded: MatchRequest = match move decoded_result {
+            let decoded_result: std.Result<WatchPetsRequest, grpc.Status> = try {
+                .Ok(WatchPetsRequest.decode(payload.view_of(), proto.Options { max_message_bytes: call.max_recv_bytes(), max_unknown_bytes: call.max_recv_bytes() })?)
+            } catch {
+                proto.Error { .. } => .Err(grpc.Status.invalid_argument("invalid request message for ${PETS_WATCH_PETS.path}")),
+            }
+            let decoded: WatchPetsRequest = match move decoded_result {
                 .Ok(value) => value,
                 .Err(st) => {
                     let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                    PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
                     fail st
                 },
             }
-            let ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-            let sink: grpc.ServerSink<Pet> = grpc.ServerSink.new<Pet>()
-            let outcome: std.Result<(), grpc.Status> = try {
-                PetsServer.rpc_match_message(mut h.service, mut ctx, decoded, mut sink)?
-                .Ok(())
-            } catch { st => .Err(st) }
-            let stepped: std.Result<bool, grpc.Status> = try {
-                .Ok(grpc.internal.typed_server_step_sink<Pet>(mut call, move ctx, move sink,
-                    |msg: Pet| -> std.Vec<u8> { Pet.encode(msg) }, move outcome)?)
-            } catch { st => .Err(st) }
-            match stepped {
-                .Ok(finished) => {
-                    if finished {
-                        let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                        PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
-                    } else {
-                        h.entries.push(PetsDispatchEntry { id, state: .Match })
-                    }
-                },
-                .Err(st) => {
-                    let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
-                    fail st
-                },
-            }
+            h.entries.push(PetsDispatchEntry { id, state: .WatchPets { input: .Some(decoded) } })
         },
-        .MatchPending => {
+        .WatchPetsPending => {
             let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-            PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+            PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
         .PriceAll => {
@@ -515,30 +496,49 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
             PetsServer.rpc_price_all_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
-        .WatchPets { input } => {
-            if input is .Some(_) {
-                let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
-                fail grpc.Status.invalid_argument("method ${PETS_WATCH_PETS.path} expects exactly one request message; got more than one")
-            }
-            let decoded_result: std.Result<WatchPetsRequest, grpc.Status> = try {
-                .Ok(WatchPetsRequest.decode(payload.view_of(), proto.Options { max_message_bytes: call.max_recv_bytes(), max_unknown_bytes: call.max_recv_bytes() })?)
+        .Match => {
+            let decoded_result: std.Result<MatchRequest, grpc.Status> = try {
+                .Ok(MatchRequest.decode(payload.view_of(), proto.Options { max_message_bytes: call.max_recv_bytes(), max_unknown_bytes: call.max_recv_bytes() })?)
             } catch {
-                proto.Error { .. } => .Err(grpc.Status.invalid_argument("invalid request message for ${PETS_WATCH_PETS.path}")),
+                proto.Error { .. } => .Err(grpc.Status.invalid_argument("invalid request message for ${PETS_MATCH.path}")),
             }
-            let decoded: WatchPetsRequest = match move decoded_result {
+            let decoded: MatchRequest = match move decoded_result {
                 .Ok(value) => value,
                 .Err(st) => {
                     let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                    PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
                     fail st
                 },
             }
-            h.entries.push(PetsDispatchEntry { id, state: .WatchPets { input: .Some(decoded) } })
+            let ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+            let sink: grpc.ServerSink<Pet> = grpc.ServerSink.new<Pet>()
+            let outcome: std.Result<(), grpc.Status> = try {
+                PetsServer.rpc_match_message(mut h.service, mut ctx, decoded, mut sink)?
+                .Ok(())
+            } catch { st => .Err(st) }
+            let stepped: std.Result<bool, grpc.Status> = try {
+                .Ok(grpc.internal.typed_server_step_sink<Pet>(mut call, move ctx, move sink,
+                    |msg: Pet| -> std.Vec<u8> { Pet.encode(msg) }, move outcome)?)
+            } catch { st => .Err(st) }
+            match stepped {
+                .Ok(finished) => {
+                    if finished {
+                        let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+                        PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
+                    } else {
+                        h.entries.push(PetsDispatchEntry { id, state: .Match })
+                    }
+                },
+                .Err(st) => {
+                    let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                    fail st
+                },
+            }
         },
-        .WatchPetsPending => {
+        .MatchPending => {
             let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-            PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+            PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
         }
@@ -628,11 +628,19 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
             PetsServer.rpc_get_pet_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
-        .Match => {
+        .WatchPets { input } => {
+            let req: WatchPetsRequest = match move input {
+                .Some(value) => value,
+                .None => {
+                    let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
+                    PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                    fail grpc.Status.invalid_argument("method ${PETS_WATCH_PETS.path} expects exactly one request message, got 0")
+                },
+            }
             let ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
             let sink: grpc.ServerSink<Pet> = grpc.ServerSink.new<Pet>()
             let outcome: std.Result<(), grpc.Status> = try {
-                PetsServer.rpc_match_end(mut h.service, mut ctx, mut sink)?
+                PetsServer.rpc_watch_pets(mut h.service, mut ctx, req, mut sink)?
                 .Ok(())
             } catch { st => .Err(st) }
             let stepped: std.Result<bool, grpc.Status> = try {
@@ -643,21 +651,21 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
                 .Ok(finished) => {
                     if finished {
                         let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                        PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
+                        PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
                     } else {
-                        h.entries.push(PetsDispatchEntry { id, state: .MatchPending })
+                        h.entries.push(PetsDispatchEntry { id, state: .WatchPetsPending })
                     }
                 },
                 .Err(st) => {
                     let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                    PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
                     fail st
                 },
             }
         },
-        .MatchPending => {
+        .WatchPetsPending => {
             let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-            PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+            PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
         .PriceAll => {
@@ -722,19 +730,11 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
             PetsServer.rpc_price_all_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
-        .WatchPets { input } => {
-            let req: WatchPetsRequest = match move input {
-                .Some(value) => value,
-                .None => {
-                    let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                    PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
-                    fail grpc.Status.invalid_argument("method ${PETS_WATCH_PETS.path} expects exactly one request message, got 0")
-                },
-            }
+        .Match => {
             let ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
             let sink: grpc.ServerSink<Pet> = grpc.ServerSink.new<Pet>()
             let outcome: std.Result<(), grpc.Status> = try {
-                PetsServer.rpc_watch_pets(mut h.service, mut ctx, req, mut sink)?
+                PetsServer.rpc_match_end(mut h.service, mut ctx, mut sink)?
                 .Ok(())
             } catch { st => .Err(st) }
             let stepped: std.Result<bool, grpc.Status> = try {
@@ -745,21 +745,21 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
                 .Ok(finished) => {
                     if finished {
                         let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                        PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
+                        PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Finished)
                     } else {
-                        h.entries.push(PetsDispatchEntry { id, state: .WatchPetsPending })
+                        h.entries.push(PetsDispatchEntry { id, state: .MatchPending })
                     }
                 },
                 .Err(st) => {
                     let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                    PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+                    PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
                     fail st
                 },
             }
         },
-        .WatchPetsPending => {
+        .MatchPending => {
             let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-            PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
+            PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Failed)
             fail grpc.Status.internal("call is already pending response")
         },
         }
@@ -790,13 +790,13 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
                 let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
                 PetsServer.rpc_get_pet_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
             },
-            .Match => {
+            .WatchPets { .. } => {
                 let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
+                PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
             },
-            .MatchPending => {
+            .WatchPetsPending => {
                 let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
+                PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
             },
             .PriceAll => {
                 let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
@@ -806,13 +806,13 @@ impl<H: PetsServer> grpc.ServerHandler for PetsDispatcher<H> {
                 let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
                 PetsServer.rpc_price_all_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
             },
-            .WatchPets { .. } => {
+            .Match => {
                 let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
+                PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
             },
-            .WatchPetsPending => {
+            .MatchPending => {
                 let close_ctx: grpc.ServerContext = grpc.internal.server_context_from_call(call)
-                PetsServer.rpc_watch_pets_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
+                PetsServer.rpc_match_close(mut h.service, close_ctx, grpc.ServerEnd.Cancelled { cause })
             },
                 }
             },
