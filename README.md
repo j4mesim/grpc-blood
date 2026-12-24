@@ -1,5 +1,7 @@
 # grpc-blood
 
+[![release](https://img.shields.io/github/v/release/j4mesim/grpc-blood.svg)](https://github.com/j4mesim/grpc-blood/releases)
+[![license](https://img.shields.io/github/license/j4mesim/grpc-blood.svg)](LICENSE)
 [![CI](https://github.com/j4mesim/grpc-blood/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/j4mesim/grpc-blood/actions/workflows/ci.yml)
 
 A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and servers for [Blood](https://github.com/anomalyco/blood). It wraps the generator that comes with Blood, and the code it writes calls Blood's own `grpc` package.
