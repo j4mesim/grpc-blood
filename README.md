@@ -105,7 +105,7 @@ let pet = client.get_pet(pets.v1.GetPetRequest { pet_id: 7 })?
 
 ## Tested against Go
 
-[Connect's conformance suite](https://github.com/connectrpc/conformance) checks the generated client and server against [grpc-go](https://github.com/grpc/grpc-go) and [connect-go](https://github.com/connectrpc/connect-go): every shape of call, with and without gzip, metadata, errors with details, deadlines and cancellation. The client passes 391 of 427 tests and the server 357 of 378. Those that fail are listed with their reasons in [`conformance/`](conformance), and CI fails when that list is no longer true. They are the limitations above, and answers to requests and responses that break gRPC's rules.
+[Connect's conformance suite](https://github.com/connectrpc/conformance) checks the generated client and server against [grpc-go](https://github.com/grpc/grpc-go) and [connect-go](https://github.com/connectrpc/connect-go): every shape of call, with and without gzip, metadata, errors with details, deadlines and cancellation. The client passes 391 of 427 tests and the server 357 of 378, or 329 with `grpc.serve_reactor`. Those that fail are listed with their reasons in [`conformance/`](conformance), and CI fails when that list is no longer true. They are the limitations above, and answers to requests and responses that break gRPC's rules.
 
 ## Work on it
 

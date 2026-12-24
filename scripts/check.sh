@@ -33,9 +33,9 @@ generate() {
 # Generated files that don't match the plugin would leave the tests checking old code.
 generated_is_current() {
 	generate
-	[[ -z $(git status --porcelain -- '**/generated') ]] || {
+	[[ -z $(git status --porcelain -- '**/generated/**') ]] || {
 		echo "generated files are out of date; commit what \`check.sh generate\` wrote:" >&2
-		git status --short -- '**/generated' >&2
+		git status --short -- '**/generated/**' >&2
 		return 1
 	}
 }
@@ -62,11 +62,12 @@ run_suite() {
 	connectconformance --conf conformance/config.yaml --mode "$mode" --known-failing @target/known-failing.txt -- "$program" "$argument"
 }
 
+# The suite kills the servers, so here only the client is checked for leaks. `tests` checks the server for them.
 conformance() {
 	blood build conformance.main -o target/conformance
 	suite target/conformance
 	blood build --asan conformance.main -o target/conformance-asan
-	LSAN_OPTIONS=suppressions=$root/conformance/lsan.supp suite target/conformance-asan
+	suite target/conformance-asan
 }
 
 # `needs` can ask for more than README.md's package.blood grants.

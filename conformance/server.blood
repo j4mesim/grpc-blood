@@ -176,8 +176,8 @@ priv fn with_info(e: connectrpc.conformance.v1.Error, info: connectrpc.conforman
     out
 }
 
-/// How many tasks share the clients of `serve_by_connection`.
-priv const WORKERS: u64 = 16
+/// How many clients `serve_by_connection` takes at once, each in its own task. The suite has fewer.
+priv const MAX_CLIENTS: u64 = 256
 
 /// Reads the suite's request, says which port was chosen, then serves until killed: with `grpc.serve_reactor`, or with a
 /// `grpc.ServerConnection` for each client.
@@ -197,11 +197,10 @@ priv fn serve_by_connection(limits: grpc.EnvelopeLimits) needs {
 } fails { std.sys.IoError } {
     let listener = listen()?
     defer std.sys.Net.close_quiet(move listener)
-    std.sys.Net.set_nonblocking(listener, true)?
     say_port(std.sys.Net.local_port(listener)?)?
     scope {
         let tasks = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
-        for _ in 0..WORKERS { tasks.push_linear(fork { accept_all(listener, limits) }) }
+        for _ in 0..MAX_CLIENTS { tasks.push_linear(fork { serve_clients(listener, limits) }) }
         for t in move tasks { std.tasks.Task.join_ok<()>(move t) }
     }
 }
@@ -231,17 +230,14 @@ priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
     std.sys.Net.local_port(listener)?
 }
 
-/// Takes turns between new clients and those it already has, which stay connected between calls.
-priv fn accept_all(listener: std.os.Fd, limits: grpc.EnvelopeLimits) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
-    let conns = Vec.new_linear<grpc.ServerConnection<connectrpc.conformance.v1.ConformanceServiceDispatcher<Service>>>()
-    defer { for conn in move conns { conn.close() } }
+priv fn serve_clients(listener: std.os.Fd, limits: grpc.EnvelopeLimits) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
     while true {
         let accepted: Option<http.H2Socket> = try { .Some(http.H2Socket.accept(std.sys.Net.accept(listener)?, http.H2Config.streaming())?) } catch { _ => .None }
-        match move accepted {
-            .Some(socket) => conns.push_linear(grpc.ServerConnection.new_with_limits(move socket, connectrpc.conformance.v1.ConformanceServiceDispatcher.new(Service.new()), limits)),
-            .None => if conns.is_empty() { std.sys.Clock.sleep(std.time.millis(1)) },
-        }
-        for i in 0..conns.len() { conns[i].poll(std.sys.Clock.now() + 1_000_000) }
+        let .Some(socket) = move accepted else { continue }
+        let conn = grpc.ServerConnection.new_with_limits(move socket, connectrpc.conformance.v1.ConformanceServiceDispatcher.new(Service.new()), limits)
+        // `poll` closes a connection whose write takes longer than this, so a short time would drop clients on a busy machine.
+        while !conn.is_closed() { conn.poll(std.sys.Clock.now() + 10_000_000_000) }
+        conn.close()
     }
 }
 
