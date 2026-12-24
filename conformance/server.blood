@@ -1,0 +1,258 @@
+/// The conformance service, served by the generated code.
+///
+/// Handlers can't sleep, as Blood's traits can't use the clock. So a call that is to be answered late is never answered
+/// when it has a deadline, which should then end it, and is answered at once when it has none.
+namespace conformance
+
+/// What a stream has asked for and been sent so far. `unary` or `stream` is the definition in its first message.
+priv struct Open {
+    requests: Vec<google.protobuf.Any> = [],
+    unary: Option<connectrpc.conformance.v1.UnaryResponseDefinition> = .None,
+    stream: Option<connectrpc.conformance.v1.StreamResponseDefinition> = .None,
+    full_duplex: bool = false,
+    messages: u64 = 0,
+    sent: u64 = 0,
+}
+
+priv struct Service { open: std.Map<u32, Open> }
+
+priv fn Service.new() -> Service { Service { open: std.Map.new<u32, Open>() } }
+
+impl connectrpc.conformance.v1.ConformanceServiceServer for Service {
+    fn rpc_unary(mut _s: Service, mut ctx: grpc.ServerContext, req: connectrpc.conformance.v1.UnaryRequest) -> Option<connectrpc.conformance.v1.UnaryResponse> fails { grpc.Status } {
+        let echo = to_any("UnaryRequest", connectrpc.conformance.v1.UnaryRequest.encode(req))
+        let .Some(payload) = answer(mut ctx, [echo], req.response_definition)? else { return .None }
+        .Some(connectrpc.conformance.v1.UnaryResponse { payload: .Some(payload) })
+    }
+
+    fn rpc_idempotent_unary(mut _s: Service, mut ctx: grpc.ServerContext, req: connectrpc.conformance.v1.IdempotentUnaryRequest) -> Option<connectrpc.conformance.v1.IdempotentUnaryResponse> fails { grpc.Status } {
+        let echo = to_any("IdempotentUnaryRequest", connectrpc.conformance.v1.IdempotentUnaryRequest.encode(req))
+        let .Some(payload) = answer(mut ctx, [echo], req.response_definition)? else { return .None }
+        .Some(connectrpc.conformance.v1.IdempotentUnaryResponse { payload: .Some(payload) })
+    }
+
+    fn rpc_unimplemented(mut _s: Service, mut _ctx: grpc.ServerContext, _req: connectrpc.conformance.v1.UnimplementedRequest) -> Option<connectrpc.conformance.v1.UnimplementedResponse> fails { grpc.Status } {
+        fail grpc.Status.unimplemented("Unimplemented is not implemented")
+    }
+
+    fn rpc_client_stream_open(mut s: Service, mut ctx: grpc.ServerContext) fails { grpc.Status } { s.open.insert(ctx.id(), Open {}) }
+
+    fn rpc_client_stream_message(mut s: Service, mut ctx: grpc.ServerContext, msg: connectrpc.conformance.v1.ClientStreamRequest) fails { grpc.Status } {
+        let open = s.open.remove(ctx.id()) ?? Open {}
+        if open.requests.is_empty() { open.unary = msg.response_definition.clone() }
+        open.requests.push(to_any("ClientStreamRequest", connectrpc.conformance.v1.ClientStreamRequest.encode(msg)))
+        s.open.insert(ctx.id(), open)
+    }
+
+    fn rpc_client_stream_end(mut s: Service, mut ctx: grpc.ServerContext) -> Option<connectrpc.conformance.v1.ClientStreamResponse> fails { grpc.Status } {
+        let open = s.open.remove(ctx.id()) ?? Open {}
+        let .Some(payload) = answer(mut ctx, open.requests, open.unary)? else { return .None }
+        .Some(connectrpc.conformance.v1.ClientStreamResponse { payload: .Some(payload) })
+    }
+
+    fn rpc_server_stream(mut _s: Service, mut ctx: grpc.ServerContext, req: connectrpc.conformance.v1.ServerStreamRequest, mut out: grpc.ServerSink<connectrpc.conformance.v1.ServerStreamResponse>) fails { grpc.Status } {
+        let echo = to_any("ServerStreamRequest", connectrpc.conformance.v1.ServerStreamRequest.encode(req))
+        let .Some(definition) = req.response_definition else { return ctx.finish(grpc.Status.ok()) }
+        start_stream(mut ctx, definition)?
+        if is_late(ctx, definition.response_delay_ms) { return }
+        for i in 0..definition.response_data.len() {
+            let info: Option<connectrpc.conformance.v1.ConformancePayload_RequestInfo> = if i == 0 { .Some(request_info(ctx, [echo.clone()])) } else { .None }
+            out.send(ctx, connectrpc.conformance.v1.ServerStreamResponse { payload: .Some(payload_of(definition, i, info)) })?
+        }
+        end_stream(mut ctx, definition, [echo])?
+    }
+
+    fn rpc_bidi_stream_open(mut s: Service, mut ctx: grpc.ServerContext) fails { grpc.Status } { s.open.insert(ctx.id(), Open {}) }
+
+    fn rpc_bidi_stream_message(mut s: Service, mut ctx: grpc.ServerContext, msg: connectrpc.conformance.v1.BidiStreamRequest, mut out: grpc.ServerSink<connectrpc.conformance.v1.BidiStreamResponse>) fails { grpc.Status } {
+        let open = s.open.remove(ctx.id()) ?? Open {}
+        if open.messages == 0 {
+            open.stream = msg.response_definition.clone()
+            open.full_duplex = msg.full_duplex
+            if open.stream is .Some(definition) { start_stream(mut ctx, definition)? }
+        }
+        open.messages += 1
+        open.requests.push(to_any("BidiStreamRequest", connectrpc.conformance.v1.BidiStreamRequest.encode(msg)))
+        if open.full_duplex {
+            if open.stream.clone() is .Some(definition) {
+                if is_late(ctx, definition.response_delay_ms) { return }
+                if open.sent >= definition.response_data.len() { return end_stream(mut ctx, definition, open.requests)? }
+                send_next(ctx, mut open, definition, mut out)?
+            }
+        }
+        s.open.insert(ctx.id(), open)
+    }
+
+    fn rpc_bidi_stream_end(mut s: Service, mut ctx: grpc.ServerContext, mut out: grpc.ServerSink<connectrpc.conformance.v1.BidiStreamResponse>) fails { grpc.Status } {
+        let open = s.open.remove(ctx.id()) ?? Open {}
+        let .Some(definition) = open.stream.clone() else { return ctx.finish(grpc.Status.ok()) }
+        if is_late(ctx, definition.response_delay_ms) { return }
+        while open.sent < definition.response_data.len() { send_next(ctx, mut open, definition, mut out)? }
+        end_stream(mut ctx, definition, open.requests)?
+    }
+
+    fn rpc_unary_close(mut _s: Service, _ctx: grpc.ServerContext, _end: grpc.ServerEnd) {}
+    fn rpc_idempotent_unary_close(mut _s: Service, _ctx: grpc.ServerContext, _end: grpc.ServerEnd) {}
+    fn rpc_unimplemented_close(mut _s: Service, _ctx: grpc.ServerContext, _end: grpc.ServerEnd) {}
+    fn rpc_server_stream_close(mut _s: Service, _ctx: grpc.ServerContext, _end: grpc.ServerEnd) {}
+    fn rpc_client_stream_close(mut s: Service, ctx: grpc.ServerContext, _end: grpc.ServerEnd) { let _ = s.open.remove(ctx.id()) }
+    fn rpc_bidi_stream_close(mut s: Service, ctx: grpc.ServerContext, _end: grpc.ServerEnd) { let _ = s.open.remove(ctx.id()) }
+}
+
+priv fn to_any(message: str, move value: Vec<u8>) -> google.protobuf.Any {
+    google.protobuf.Any { type_url: "type.googleapis.com/connectrpc.conformance.v1.${message}", value }
+}
+
+priv fn is_late(ctx: grpc.ServerContext, delay_ms: u32) -> bool { delay_ms > 0 && ctx.deadline_ns() is .Some(_) }
+
+priv fn request_info(ctx: grpc.ServerContext, requests: [google.protobuf.Any]) -> connectrpc.conformance.v1.ConformancePayload_RequestInfo {
+    connectrpc.conformance.v1.ConformancePayload_RequestInfo { request_headers: from_metadata(ctx.metadata()), requests: requests.to_vec() }
+}
+
+/// Answers a call that gets one answer as its own `definition` asks, echoing what arrived. `None` leaves it open.
+priv fn answer(
+    mut ctx: grpc.ServerContext,
+    requests: [google.protobuf.Any],
+    definition: Option<connectrpc.conformance.v1.UnaryResponseDefinition>,
+) -> Option<connectrpc.conformance.v1.ConformancePayload> fails { grpc.Status } {
+    let info = request_info(ctx, requests)
+    let data: Vec<u8> = []
+    if definition is .Some(d) {
+        ctx.send_initial_metadata(to_metadata(d.response_headers)?)?
+        ctx.set_trailing_metadata(to_metadata(d.response_trailers)?)
+        if is_late(ctx, d.response_delay_ms) { return .None }
+        match d.response {
+            .Some(.Error(e)) => fail to_status(with_info(e, info))?,
+            .Some(.ResponseData(bytes)) => data = bytes.clone(),
+            .None => (),
+        }
+    }
+    .Some(connectrpc.conformance.v1.ConformancePayload { data, request_info: .Some(info) })
+}
+
+priv fn start_stream(mut ctx: grpc.ServerContext, definition: connectrpc.conformance.v1.StreamResponseDefinition) fails { grpc.Status } {
+    ctx.send_initial_metadata(to_metadata(definition.response_headers)?)?
+}
+
+/// Sends the next message, echoing the requests that arrived since the last one.
+priv fn send_next(
+    ctx: grpc.ServerContext,
+    mut open: Open,
+    definition: connectrpc.conformance.v1.StreamResponseDefinition,
+    mut out: grpc.ServerSink<connectrpc.conformance.v1.BidiStreamResponse>,
+) fails { grpc.Status } {
+    let info: Option<connectrpc.conformance.v1.ConformancePayload_RequestInfo> = .None
+    if open.sent == 0 { info = .Some(request_info(ctx, open.requests)) }
+        else if open.full_duplex && !open.requests.is_empty() { info = .Some(connectrpc.conformance.v1.ConformancePayload_RequestInfo { requests: open.requests.clone() }) }
+    out.send(ctx, connectrpc.conformance.v1.BidiStreamResponse { payload: .Some(payload_of(definition, open.sent, info)) })?
+    open.sent += 1
+    open.requests = []
+}
+
+priv fn payload_of(
+    definition: connectrpc.conformance.v1.StreamResponseDefinition,
+    i: u64,
+    info: Option<connectrpc.conformance.v1.ConformancePayload_RequestInfo>,
+) -> connectrpc.conformance.v1.ConformancePayload {
+    connectrpc.conformance.v1.ConformancePayload { data: definition.response_data[i].clone(), request_info: info.clone() }
+}
+
+/// Ends the stream as `definition` asks. An error that comes before any message echoes what arrived.
+priv fn end_stream(
+    mut ctx: grpc.ServerContext,
+    definition: connectrpc.conformance.v1.StreamResponseDefinition,
+    requests: [google.protobuf.Any],
+) fails { grpc.Status } {
+    ctx.set_trailing_metadata(to_metadata(definition.response_trailers)?)
+    match definition.error {
+        .Some(e) => fail to_status(if definition.response_data.is_empty() { with_info(e, request_info(ctx, requests)) } else { e.clone() })?,
+        .None => ctx.finish(grpc.Status.ok()),
+    }
+}
+
+priv fn with_info(e: connectrpc.conformance.v1.Error, info: connectrpc.conformance.v1.ConformancePayload_RequestInfo) -> connectrpc.conformance.v1.Error {
+    let out = e.clone()
+    out.details.push(to_any("ConformancePayload.RequestInfo", connectrpc.conformance.v1.ConformancePayload_RequestInfo.encode(info)))
+    out
+}
+
+/// How many clients `serve_by_connection` takes at once, each in its own task. The suite has fewer.
+priv const MAX_CLIENTS: u64 = 256
+
+/// Reads the suite's request, says which port was chosen, then serves until killed: with `grpc.serve_reactor`, or with a
+/// `grpc.ServerConnection` for each client.
+priv fn run_server(by_connection: bool) needs {
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks, http.HostLookup,
+} fails { std.sys.IoError, proto.Error } {
+    let input = std.bytes.Bytes.new()
+    let .Some(message) = read_message(mut input)? else { return }
+    let request = connectrpc.conformance.v1.ServerCompatRequest.decode(message, proto.Options {})?
+    let limit = request.message_receive_limit.to_u64()
+    let limits = if limit == 0 { grpc.EnvelopeLimits {} } else { grpc.EnvelopeLimits { max_recv_message_bytes: limit } }
+    if by_connection { serve_by_connection(limits)? } else { serve_with_reactor()? }
+}
+
+priv fn serve_by_connection(limits: grpc.EnvelopeLimits) needs {
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.tasks.Tasks,
+} fails { std.sys.IoError } {
+    let listener = listen()?
+    defer std.sys.Net.close_quiet(move listener)
+    say_port(std.sys.Net.local_port(listener)?)?
+    scope {
+        let tasks = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        for _ in 0..MAX_CLIENTS { tasks.push_linear(fork { serve_clients(listener, limits) }) }
+        for t in move tasks { std.tasks.Task.join_ok<()>(move t) }
+    }
+}
+
+/// `serve_reactor` opens the port itself and doesn't say when it has, so another task waits for that.
+priv fn serve_with_reactor() needs {
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks, http.HostLookup,
+} fails { std.sys.IoError } {
+    let port = free_port()?
+    scope {
+        let announced = fork {
+            wait_until_open(port)
+            say_port(port) ?? ()
+        }
+        defer std.tasks.Task.join_ok(move announced)
+        grpc.serve_reactor(0x7f00_0001, port, 1, { _worker => connectrpc.conformance.v1.ConformanceServiceDispatcher.new(Service.new()) })?
+    }
+}
+
+priv fn listen() -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions { backlog: 128 })?
+}
+
+priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let listener = listen()?
+    defer std.sys.Net.close_quiet(move listener)
+    std.sys.Net.local_port(listener)?
+}
+
+priv fn serve_clients(listener: std.os.Fd, limits: grpc.EnvelopeLimits) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    while true {
+        let accepted: Option<http.H2Socket> = try { .Some(http.H2Socket.accept(std.sys.Net.accept(listener)?, http.H2Config.streaming())?) } catch { _ => .None }
+        let .Some(socket) = move accepted else { continue }
+        let conn = grpc.ServerConnection.new_with_limits(move socket, connectrpc.conformance.v1.ConformanceServiceDispatcher.new(Service.new()), limits)
+        // `poll` closes a connection whose write takes longer than this, so a short time would drop clients on a busy machine.
+        while !conn.is_closed() { conn.poll(std.sys.Clock.now() + 10_000_000_000) }
+        conn.close()
+    }
+}
+
+priv fn wait_until_open(port: u16) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
+    loop {
+        let opened: Result<grpc.Channel, grpc.Status> = try {
+            grpc.Channel.open(grpc.ChannelConfig.cleartext("127.0.0.1", port)?.with_private_ips())?
+        }
+        match move opened {
+            .Ok(channel) => { grpc.Channel.close(move channel); return },
+            .Err(_) => std.sys.Clock.sleep(std.time.millis(5)),
+        }
+    }
+}
+
+priv fn say_port(port: u16) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    write_message(connectrpc.conformance.v1.ServerCompatResponse.encode(connectrpc.conformance.v1.ServerCompatResponse { host: "127.0.0.1", port: port.to_u32() }))?
+}

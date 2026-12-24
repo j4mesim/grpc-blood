@@ -1,0 +1,9 @@
+# Handlers can't read the clock, so this one can't say how much time a call has left.
+Deadline Propagation/**/success
+
+# The code Blood's generator writes answers "invalid argument" where gRPC's documentation says "unimplemented".
+gRPC Unexpected Requests/**/no-request
+gRPC Unexpected Requests/**/multiple-requests
+
+# Blood's `grpc` answers with HTTP status 200 and gRPC's "unimplemented" instead of HTTP status 415.
+Unexpected Requests/**/unexpected-content-type
