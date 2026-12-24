@@ -44,7 +44,7 @@ tests() {
 	blood check
 	blood lint plugin/
 	blood test plugin/ example/
-	LSAN_OPTIONS=suppressions=$root/example/lsan.supp blood test example/ --asan
+	blood test example/ --asan
 	blood test example/ --ubsan
 }
 
