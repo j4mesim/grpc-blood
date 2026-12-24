@@ -1,0 +1,20 @@
+# The headers and trailers of a call that gets one answer are lost when it fails.
+Duplicate Metadata/**/unary/error
+Duplicate Metadata/**/client-stream/error
+Errors/**/unary/error-with-metadata
+Errors/**/client-stream/error-with-metadata
+gRPC Trailers/**/expected
+gRPC Trailers/**/duplicate-metadata
+
+# A call with one request and one answer blocks until it is over, so nothing can cancel it.
+Client Cancellation/**/unary/cancel-after-close-send
+
+# Answers that no correct server gives. Blood's `grpc` fails these calls too, with another code than the suite wants.
+Unexpected Responses/**/nonexistent-http-status-code
+gRPC Unexpected Responses/**/multiple-responses
+gRPC Unexpected Responses/**/ok-but-no-response
+gRPC Unexpected Responses/**/ignore-header-if-trailer-present
+gRPC Unexpected Responses/**/unexpected-compression
+
+# The good messages before a broken one are lost when they arrive together.
+gRPC Malformed Compressed Responses/**/server-stream/malformed-compressed-response-message

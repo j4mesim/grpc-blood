@@ -1,0 +1,4 @@
+# `grpc.serve_reactor` has no option for the largest message it takes, which is always 4 MiB.
+Server Message Size/**/request-exceeds-server-limit
+Server Message Size/**/first-request-exceeds-server-limit
+Server Message Size/**/subsequent-request-exceeds-server-limit

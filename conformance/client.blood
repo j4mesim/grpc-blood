@@ -1,0 +1,174 @@
+/// The conformance client: one call through the generated client for each request the suite sends.
+namespace conformance
+
+priv fn run_client() needs {
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup,
+} fails { std.sys.IoError, proto.Error } {
+    let input = std.bytes.Bytes.new()
+    while read_message(mut input)? is .Some(message) {
+        let request = connectrpc.conformance.v1.ClientCompatRequest.decode(message, proto.Options {})?
+        let answers = connectrpc.conformance.v1.ClientResponseResult {}
+        if (try call(request, mut answers)) is .Err(status) { answers.error = .Some(from_status(status)) }
+        let response = connectrpc.conformance.v1.ClientCompatResponse { test_name: request.test_name.clone(), result: .Some(.Response(answers)) }
+        write_message(connectrpc.conformance.v1.ClientCompatResponse.encode(response))?
+    }
+}
+
+priv fn options_of(request: connectrpc.conformance.v1.ClientCompatRequest) -> grpc.CallOptions fails { grpc.Status } {
+    let options = grpc.CallOptions.default().with_metadata(to_metadata(request.request_headers)?)
+    if request.compression == .Gzip { options = options.with_compression(.Gzip) }
+    if request.timeout_ms is .Some(ms) { options = options.with_timeout_ms(ms.to_u64()) }
+    options
+}
+
+/// Calls the generated method that `request` names.
+priv fn call(
+    request: connectrpc.conformance.v1.ClientCompatRequest,
+    mut answers: connectrpc.conformance.v1.ClientResponseResult,
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } fails { grpc.Status } {
+    let config = grpc.ChannelConfig.cleartext(request.host, request.port.to_u16())?.with_private_ips().without_default_timeout()
+    if request.message_receive_limit > 0 {
+        config = config.with_envelope_limits(grpc.EnvelopeLimits { max_recv_message_bytes: request.message_receive_limit.to_u64() })
+    }
+    let client = connectrpc.conformance.v1.ConformanceServiceClient.new(grpc.Channel.open(move config)?)
+    defer connectrpc.conformance.v1.ConformanceServiceClient.close(move client)
+    match request.method ?? "" {
+        "Unary" => {
+            let messages = sent(request, { bytes => try connectrpc.conformance.v1.UnaryRequest.decode(bytes, proto.Options {}) })?
+            pause(request.request_delay_ms)
+            let reply = client.unary_reply_with(messages[0], options_of(request)?)?
+            add(mut answers, reply.value.payload)
+            end(mut answers, .Some(reply.headers), reply.trailers)
+        },
+        "IdempotentUnary" => {
+            let messages = sent(request, { bytes => try connectrpc.conformance.v1.IdempotentUnaryRequest.decode(bytes, proto.Options {}) })?
+            pause(request.request_delay_ms)
+            let reply = client.idempotent_unary_reply_with(messages[0], options_of(request)?)?
+            add(mut answers, reply.value.payload)
+            end(mut answers, .Some(reply.headers), reply.trailers)
+        },
+        "Unimplemented" => {
+            let reply = client.unimplemented_reply_with(connectrpc.conformance.v1.UnimplementedRequest {}, options_of(request)?)?
+            end(mut answers, .Some(reply.headers), reply.trailers)
+        },
+        "ServerStream" => server_stream(request, mut client, mut answers)?,
+        "ClientStream" => client_stream(request, mut client, mut answers)?,
+        "BidiStream" => bidi_stream(request, mut client, mut answers)?,
+        other => fail grpc.Status.unimplemented("the harness has no method ${other}"),
+    }
+}
+
+priv fn server_stream(
+    request: connectrpc.conformance.v1.ClientCompatRequest,
+    mut client: connectrpc.conformance.v1.ConformanceServiceClient,
+    mut answers: connectrpc.conformance.v1.ClientResponseResult,
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    let messages = sent(request, { bytes => try connectrpc.conformance.v1.ServerStreamRequest.decode(bytes, proto.Options {}) })?
+    let cancel = cancel_of(request)
+    pause(request.request_delay_ms)
+    let stream = client.server_stream_with(messages[0], options_of(request)?)?
+    defer stream.close(mut client)
+    if cancel.after_close_ms is .Some(ms) { pause(ms); stream.cancel(mut client) }
+    let outcome: Result<(), grpc.Status> = try {
+        while stream.recv(mut client)? is .Some(message) {
+            add(mut answers, message.payload)
+            if cancel.after_answers == .Some(answers.payloads.len()) { stream.cancel(mut client) }
+        }
+    }
+    end(mut answers, stream.headers(client), stream.trailers(client))
+    outcome?
+}
+
+priv fn client_stream(
+    request: connectrpc.conformance.v1.ClientCompatRequest,
+    mut client: connectrpc.conformance.v1.ConformanceServiceClient,
+    mut answers: connectrpc.conformance.v1.ClientResponseResult,
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    let messages = sent(request, { bytes => try connectrpc.conformance.v1.ClientStreamRequest.decode(bytes, proto.Options {}) })?
+    let cancel = cancel_of(request)
+    let stream = client.client_stream_with(options_of(request)?)?
+    defer stream.close(mut client)
+    for message in messages {
+        pause(request.request_delay_ms)
+        // The answer can come before everything is sent. It then says why.
+        if (try stream.send(mut client, message)) is .Err(_) { break }
+    }
+    if cancel.before_close { stream.cancel(mut client) } else { stream.finish(mut client) ?? () }
+    if cancel.after_close_ms is .Some(ms) { pause(ms); stream.cancel(mut client) }
+    let reply = stream.recv_reply(mut client)?
+    add(mut answers, reply.value.payload)
+    end(mut answers, .Some(reply.headers), reply.trailers)
+}
+
+priv fn bidi_stream(
+    request: connectrpc.conformance.v1.ClientCompatRequest,
+    mut client: connectrpc.conformance.v1.ConformanceServiceClient,
+    mut answers: connectrpc.conformance.v1.ClientResponseResult,
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+    let messages = sent(request, { bytes => try connectrpc.conformance.v1.BidiStreamRequest.decode(bytes, proto.Options {}) })?
+    let cancel = cancel_of(request)
+    let stream = client.bidi_stream_with(options_of(request)?)?
+    defer stream.close(mut client)
+    let outcome: Result<(), grpc.Status> = try {
+        let open = true
+        for message in messages {
+            pause(request.request_delay_ms)
+            if (try stream.send(mut client, message)) is .Err(_) { break }
+            if request.stream_type == .FullDuplexBidiStream && open {
+                match stream.recv(mut client)? {
+                    .Some(answer) => {
+                        add(mut answers, answer.payload)
+                        if cancel.after_answers == .Some(answers.payloads.len()) { stream.cancel(mut client) }
+                    },
+                    .None => open = false,
+                }
+            }
+        }
+        if cancel.before_close { stream.cancel(mut client) } else { stream.finish(mut client) ?? () }
+        if cancel.after_close_ms is .Some(ms) { pause(ms); stream.cancel(mut client) }
+        while stream.recv(mut client)? is .Some(answer) {
+            add(mut answers, answer.payload)
+            if cancel.after_answers == .Some(answers.payloads.len()) { stream.cancel(mut client) }
+        }
+    }
+    end(mut answers, stream.headers(client), stream.trailers(client))
+    outcome?
+}
+
+/// When the suite wants a stream cancelled.
+@derive(Copy)
+priv struct Cancel { before_close: bool = false, after_close_ms: Option<u32> = .None, after_answers: Option<u64> = .None }
+
+priv fn cancel_of(request: connectrpc.conformance.v1.ClientCompatRequest) -> Cancel {
+    let .Some(cancel) = request.cancel else { return Cancel {} }
+    match cancel.cancel_timing {
+        .Some(.BeforeCloseSend(_)) => Cancel { before_close: true },
+        .Some(.AfterCloseSendMs(ms)) => Cancel { after_close_ms: .Some(ms) },
+        .Some(.AfterNumResponses(n)) => Cancel { after_answers: .Some(n.to_u64()) },
+        .None => Cancel { after_close_ms: .Some(0) },
+    }
+}
+
+priv fn pause(ms: u32) needs { std.sys.Clock } { if ms > 0 { std.sys.Clock.sleep(std.time.millis(ms.to_i64())) } }
+
+priv fn add(mut answers: connectrpc.conformance.v1.ClientResponseResult, payload: Option<connectrpc.conformance.v1.ConformancePayload>) {
+    // An absent payload is still one answer.
+    answers.payloads.push(payload.clone() ?? connectrpc.conformance.v1.ConformancePayload {})
+}
+
+priv fn end(mut answers: connectrpc.conformance.v1.ClientResponseResult, headers: Option<grpc.Metadata>, trailers: grpc.Metadata) {
+    answers.response_headers = from_metadata(headers ?? grpc.Metadata.new())
+    answers.response_trailers = from_metadata(trailers)
+}
+
+/// Decodes the messages to send.
+priv fn sent<T>(
+    request: connectrpc.conformance.v1.ClientCompatRequest,
+    decode: |[u8]| -> Result<T, proto.Error>,
+) -> Vec<T> fails { grpc.Status } {
+    let out: Vec<T> = []
+    for message in request.request_messages {
+        match decode(message.value) { .Ok(m) => out.push(m), .Err(_) => fail grpc.Status.internal("the suite sent a message that can't be read") }
+    }
+    out
+}

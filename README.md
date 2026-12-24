@@ -12,7 +12,11 @@ A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and serv
 - **Written mostly by AI.** No person has reviewed every line.
 - **Only Blood 0.0.19 and proto3 schemas** are tested, on Linux x86-64.
 - **A thin wrapper.** The generator and the gRPC implementation are Blood's, so their bugs and limits are too. This adds a protoc plugin around them.
-- **Not tested against other gRPC implementations.** The tests call a generated server with a generated client.
+- **Server handlers can't do I/O.** Blood's generated traits allow pure code only, so a handler can't query a database, call another service or read the clock.
+- **A failed call loses its headers and trailers**, in methods that return one answer. The status and its details arrive.
+- **A call with one request and one answer can't be cancelled.** A timeout does end it.
+- **`grpc.serve_reactor` takes messages up to 4 MiB**, with no option to change that. `grpc.ServerConnection` has one.
+- **No TLS tests.** Everything is tested in plain text.
 - **A server needs a port of its own.** Blood serves gRPC over HTTP/2 and its web apps, Connect's included, over HTTP/1.1.
 - **Some names are refused:** those that clash with generated ones, such as a message `PetsClient` beside a service `Pets`, or methods `Foo` and `RpcFoo` in one service.
 - **Some names give code that doesn't compile.** Blood keeps the namespaces `grpc`, `proto`, `http` and `std` for its own packages, so a schema in `grpc.health.v1` can't be used. Nor can a method named `_1`, or `Self` beside `SelfPending`.
@@ -99,10 +103,14 @@ let pet = client.get_pet(pets.v1.GetPetRequest { pet_id: 7 })?
 
 [`example/grpc_tests.blood`](example/grpc_tests.blood) has a client and server for every shape of call, including both sides streaming at once. Blood's [`grpc` README](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/grpc) covers TLS, limits, deadlines and compression.
 
+## Tested against Go
+
+[Connect's conformance suite](https://github.com/connectrpc/conformance) checks the generated client and server against [grpc-go](https://github.com/grpc/grpc-go) and [connect-go](https://github.com/connectrpc/connect-go): every shape of call, with and without gzip, metadata, errors with details, deadlines and cancellation. The client passes 391 of 427 tests and the server 357 of 378. Those that fail are listed with their reasons in [`conformance/`](conformance), and CI fails when that list is no longer true. They are the limitations above, and answers to requests and responses that break gRPC's rules.
+
 ## Work on it
 
 ```sh
-bash scripts/setup.sh           # installs the pinned Blood, buf and connect-blood into target/
+bash scripts/setup.sh           # installs the pinned Blood, buf, Connect conformance suite and connect-blood into target/
 bash scripts/check.sh           # everything CI runs, except:
 bash scripts/check.sh mutants   # adds one deliberate bug at a time and checks that a test notices
 ```

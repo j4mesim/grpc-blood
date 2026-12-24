@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# setup.sh installs the pinned Blood, buf and connect-blood into target/tools, where check.sh looks first. A
-# tool whose version already matches is left alone.
+# setup.sh installs the pinned Blood, buf, Connect conformance suite and connect-blood into target/tools, where
+# check.sh looks first. A tool whose version already matches is left alone.
 #
 #   bash scripts/setup.sh
 set -euo pipefail
@@ -9,7 +9,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$root/scripts/versions.sh"
 
 if [[ $(uname -sm) != "Linux x86_64" ]]; then
-	echo "setup.sh only knows Linux x86_64; install Blood $BLOOD_VERSION and buf $BUF_VERSION yourself" >&2
+	echo "setup.sh only knows Linux x86_64; install Blood $BLOOD_VERSION, buf $BUF_VERSION and connectconformance $SUITE_VERSION yourself" >&2
 	exit 1
 fi
 
@@ -29,10 +29,15 @@ if ! has_buf; then
 	fetch "https://github.com/bufbuild/buf/releases/download/v$BUF_VERSION/buf-Linux-x86_64" "$BUF_SHA256" "$tools/buf/buf"
 	chmod +x "$tools/buf/buf"
 fi
+if ! has_suite; then
+	fetch "https://github.com/connectrpc/conformance/releases/download/v$SUITE_VERSION/connectconformance-v$SUITE_VERSION-Linux-x86_64.tar.gz" \
+		"$SUITE_SHA256" "$tools/suite.tar.gz"
+	mkdir -p "$tools/suite" && tar xzf "$tools/suite.tar.gz" -C "$tools/suite"
+fi
 if ! has_connect_blood; then
 	[[ -d $tools/connect-blood ]] || git init -q "$tools/connect-blood"
 	git -C "$tools/connect-blood" fetch -q --depth 1 https://github.com/j4mesim/connect-blood "$CONNECT_BLOOD_COMMIT"
 	git -C "$tools/connect-blood" checkout -q FETCH_HEAD
 fi
 hash -r
-has_blood && has_buf && has_connect_blood
+has_blood && has_buf && has_suite && has_connect_blood
