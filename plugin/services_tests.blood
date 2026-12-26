@@ -51,3 +51,17 @@ test "a clash between a file asked for and another is refused" {
         assert generated([("a.proto", a.clone()), ("b.proto", b.clone())], [asked.clone()]) is .Err(_)
     }
 }
+
+test "a method's message without a package is refused when its name is taken in the service's own package" {
+    let common = "syntax = \"proto3\";\nmessage Shared { string text = 1; }\nmessage FinderClient {}\n"
+    let head = "syntax = \"proto3\";\npackage api;\nimport \"common.proto\";\nmessage Shared { int64 id = 1; }\n"
+    for (method, taken) in [
+        ("rpc Find(Shared) returns (.Shared);", "Shared"),
+        ("rpc Find(.Shared) returns (Shared);", "Shared"),
+        ("rpc Find(.FinderClient) returns (Shared);", "FinderClient"),
+    ] {
+        let api = "${head}service Finder { ${method} }\n"
+        let .Err(why) = generated([("common.proto", common.clone()), ("api.proto", api)], ["api.proto"]) else { assert false; return }
+        assert why.contains("package-less type '${taken}' is shadowed by 'api.${taken}'")
+    }
+}

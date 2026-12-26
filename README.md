@@ -10,7 +10,7 @@ A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and serv
 
 - **Pre-alpha**, like Blood itself. APIs will change, and nobody has audited it.
 - **Written mostly by AI.** No person has reviewed every line.
-- **Only Blood 0.0.22 and proto3 schemas** are tested, on Linux x86-64.
+- **Only Blood 0.0.23 and proto3 schemas** are tested, on Linux x86-64.
 - **A thin wrapper.** The generator and the gRPC implementation are Blood's, so their bugs and limits are too. This adds a protoc plugin around them.
 - **Server handlers can't do I/O.** Blood's generated traits allow pure code only, so a handler can't query a database, call another service or read the clock.
 - **A failed call loses its headers and trailers**, in methods that return one answer. The status and its details arrive.
@@ -20,7 +20,7 @@ A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and serv
 - **A server needs a port of its own.** Blood serves gRPC over HTTP/2 and its web apps, Connect's included, over HTTP/1.1.
 - **Some names are refused:** those that clash with generated ones, such as a message `PetsClient` beside a service `Pets`, or methods `Foo` and `RpcFoo` in one service.
 - **Some names give code that doesn't compile.** Blood keeps the namespaces `grpc`, `proto`, `http` and `std` for its own packages, so a schema in `grpc.health.v1` can't be used. Nor can a method `Self` beside `SelfPending`.
-- **Messages without a package can be mixed up.** If the package that uses one has a message of the same name, the generated code uses that one instead, without an error. Give every file a package.
+- **Some messages and enums without a package are refused.** The plugins stop with an error when the generated code that uses one has something else by that name, because Blood can't tell the two apart. Give every file a package.
 - **Generate all files of a package together**, as `buf generate` does. They share code that is written only once.
 
 Not affiliated with Blood or gRPC.
@@ -36,7 +36,7 @@ git clone https://github.com/j4mesim/grpc-blood && cd grpc-blood
 blood pkg fetch
 blood build protoc_gen_grpc.main --release -o protoc-gen-grpc-blood
 
-git clone --branch v0.6.1 https://github.com/j4mesim/connect-blood && cd connect-blood
+git clone --branch v0.7.0 https://github.com/j4mesim/connect-blood && cd connect-blood
 blood pkg fetch
 blood build protoc_gen_blood.main --release -o protoc-gen-blood
 ```
@@ -101,7 +101,7 @@ defer pets.v1.PetsClient.close(move client)
 let pet = client.get_pet(pets.v1.GetPetRequest { pet_id: 7 })?
 ```
 
-[`example/grpc_tests.blood`](example/grpc_tests.blood) has a client and server for every shape of call, including both sides streaming at once. Blood's [`grpc` README](https://github.com/anomalyco/blood/tree/v0.0.22/pkg/grpc) covers TLS, limits, deadlines and compression.
+[`example/grpc_tests.blood`](example/grpc_tests.blood) has a client and server for every shape of call, including both sides streaming at once. Blood's [`grpc` README](https://github.com/anomalyco/blood/tree/v0.0.23/pkg/grpc) covers TLS, limits, deadlines and compression.
 
 ## Tested against Go
 
