@@ -11,7 +11,7 @@ A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and serv
 - **Pre-alpha**, like Blood itself. APIs will change, and nobody has audited it.
 - **Written mostly by AI.** No person has reviewed every line.
 - **Only Blood 0.0.26 and proto3 schemas** are tested, on Linux x86-64.
-- For Blood 0.0.25 use `v0.3.0`. On 0.0.26 regenerate messages and replace service-specific descriptor types with `proto.MethodDesc`.
+- For Blood 0.0.25 use `v0.3.0`. On 0.0.26 regenerate messages and replace service-specific descriptor types with `proto.MethodDesc`. If a package has no `proto` dependency yet, add `Dep { name: "proto", source: .Blood, caps: [] }` and run `blood pkg lock`.
 - **A thin wrapper.** The generator and the gRPC implementation are Blood's, so their bugs and limits are too. This adds a protoc plugin around them.
 - **Server handlers can't do I/O.** Blood's generated traits allow pure code only, so a handler can't query a database, call another service or read the clock.
 - **A failed call loses its headers and trailers**, in methods that return one answer. The status and its details arrive.
@@ -74,6 +74,8 @@ grants: [
 ```
 
 Then run `blood pkg lock`.
+
+If your own code uses TLS and needs a direct `tls` dependency (for example to name `tls.TrustStore`), add `Dep { name: "tls", source: .Blood, caps: [.Fs] }` and remove `Grant { via: ["http", "tls"], caps: [.Fs] }`; a direct dependency's authority stays on its own edge, not a grant.
 
 ## Use
 
