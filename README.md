@@ -10,7 +10,8 @@ A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and serv
 
 - **Pre-alpha**, like Blood itself. APIs will change, and nobody has audited it.
 - **Written mostly by AI.** No person has reviewed every line.
-- **Only Blood 0.0.25 and proto3 schemas** are tested, on Linux x86-64.
+- **Only Blood 0.0.26 and proto3 schemas** are tested, on Linux x86-64.
+- For Blood 0.0.25 use `v0.3.0`. On 0.0.26 regenerate messages and replace service-specific descriptor types with `proto.MethodDesc`.
 - **A thin wrapper.** The generator and the gRPC implementation are Blood's, so their bugs and limits are too. This adds a protoc plugin around them.
 - **Server handlers can't do I/O.** Blood's generated traits allow pure code only, so a handler can't query a database, call another service or read the clock.
 - **A failed call loses its headers and trailers**, in methods that return one answer. The status and its details arrive.
@@ -37,8 +38,9 @@ blood pkg fetch
 blood build protoc_gen_grpc.main --release -o protoc-gen-grpc-blood
 
 git clone --branch v0.8.0 https://github.com/j4mesim/connect-blood && cd connect-blood
-blood pkg fetch
-blood build protoc_gen_blood.main --release -o protoc-gen-blood
+# Build the released message plugin with Blood 0.0.26 instead of its 0.0.25 pin.
+BLOOD_TOOLCHAIN=local blood pkg lock
+BLOOD_TOOLCHAIN=local blood build protoc_gen_blood.main --release -o protoc-gen-blood
 ```
 
 Point [buf](https://buf.build/docs/cli/) at both in `buf.gen.yaml`, then run `buf generate`:
@@ -101,7 +103,7 @@ defer pets.v1.PetsClient.close(move client)
 let pet = client.get_pet(pets.v1.GetPetRequest { pet_id: 7 })?
 ```
 
-[`example/grpc_tests.blood`](example/grpc_tests.blood) has a client and server for every shape of call, including both sides streaming at once. Blood's [`grpc` README](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/grpc) covers TLS, limits, deadlines and compression.
+[`example/grpc_tests.blood`](example/grpc_tests.blood) has a client and server for every shape of call, including both sides streaming at once. Blood's [`grpc` README](https://github.com/anomalyco/blood/tree/v0.0.26/pkg/grpc) covers TLS, limits, deadlines and compression.
 
 ## Tested against Go
 

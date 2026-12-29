@@ -20,7 +20,7 @@ mkdir -p target
 blood pkg fetch
 
 build_plugins() {
-	(cd "$tools/connect-blood" && blood pkg fetch && blood build protoc_gen_blood.main --release -o "$root/target/protoc-gen-blood")
+	(cd "$tools/connect-blood" && export BLOOD_TOOLCHAIN=local && blood pkg lock && blood build protoc_gen_blood.main --release -o "$root/target/protoc-gen-blood")
 	blood build protoc_gen_grpc.main --release -o target/protoc-gen-grpc-blood
 }
 

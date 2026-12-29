@@ -168,18 +168,7 @@ pub fn Pet.merge_reader(move msg: Pet, mut r: proto.Reader, data: [u8]) -> Pet f
 
 pub const PETS_SERVICE: str = "pets.v1.Pets"
 
-pub struct PetsMethodDesc {
-    pub name: str,
-    pub path: str,
-    pub input_proto: str,
-    pub output_proto: str,
-    pub input_blood: str,
-    pub output_blood: str,
-    pub client_streaming: bool,
-    pub server_streaming: bool,
-}
-
-pub const PETS_GET_PET: PetsMethodDesc = PetsMethodDesc {
+pub const PETS_GET_PET: proto.MethodDesc = proto.MethodDesc {
     name: "GetPet",
     path: "/pets.v1.Pets/GetPet",
     input_proto: "pets.v1.GetPetRequest",
@@ -190,7 +179,7 @@ pub const PETS_GET_PET: PetsMethodDesc = PetsMethodDesc {
     server_streaming: false,
 }
 
-pub const PETS_WATCH_PETS: PetsMethodDesc = PetsMethodDesc {
+pub const PETS_WATCH_PETS: proto.MethodDesc = proto.MethodDesc {
     name: "WatchPets",
     path: "/pets.v1.Pets/WatchPets",
     input_proto: "pets.v1.WatchPetsRequest",
@@ -201,7 +190,7 @@ pub const PETS_WATCH_PETS: PetsMethodDesc = PetsMethodDesc {
     server_streaming: true,
 }
 
-pub const PETS_PRICE_ALL: PetsMethodDesc = PetsMethodDesc {
+pub const PETS_PRICE_ALL: proto.MethodDesc = proto.MethodDesc {
     name: "PriceAll",
     path: "/pets.v1.Pets/PriceAll",
     input_proto: "pets.v1.Pet",
@@ -212,7 +201,7 @@ pub const PETS_PRICE_ALL: PetsMethodDesc = PetsMethodDesc {
     server_streaming: false,
 }
 
-pub const PETS_MATCH: PetsMethodDesc = PetsMethodDesc {
+pub const PETS_MATCH: proto.MethodDesc = proto.MethodDesc {
     name: "Match",
     path: "/pets.v1.Pets/Match",
     input_proto: "pets.v1.MatchRequest",
@@ -223,7 +212,7 @@ pub const PETS_MATCH: PetsMethodDesc = PetsMethodDesc {
     server_streaming: true,
 }
 
-pub const PETS_METHODS: [PetsMethodDesc; 4] = [
+pub const PETS_METHODS: [proto.MethodDesc; 4] = [
     PETS_GET_PET,
     PETS_WATCH_PETS,
     PETS_PRICE_ALL,
