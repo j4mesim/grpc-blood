@@ -1,11 +1,11 @@
 # The tools this repo is built and tested with. Sourced by the other scripts.
-BLOOD_VERSION=0.0.26
-BLOOD_SHA256=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+BLOOD_VERSION=0.0.28
+BLOOD_SHA256=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
 BUF_VERSION=1.61.0
 BUF_SHA256=d82849eca790bacb5b8885a027f31bbfbfdf72b2d93bc82bda8cb2ca20e4faca
 SUITE_VERSION=1.0.9
 SUITE_SHA256=c29bea3bacd3c3432253dd93a0dac42314b51bc16de4b402d7b5b962af8a487f
-CONNECT_BLOOD_COMMIT=84c23a212d2b3cc12f04c446140fb14389feff2b # v0.8.0, for protoc-gen-blood
+CONNECT_BLOOD_COMMIT=884a92540d822642018d2c8dc6eef6a1bb01f1f3 # v0.9.0, for protoc-gen-blood
 
 tools=$root/target/tools
 export PATH="$tools/blood:$tools/buf:$tools/suite:$HOME/.blood/bin:$PATH"

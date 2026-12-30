@@ -365,7 +365,7 @@ pub fn ConformanceServiceClient.new(move channel: grpc.Channel) -> ConformanceSe
     ConformanceServiceClient { channel }
 }
 
-pub fn ConformanceServiceClient.close(move c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn ConformanceServiceClient.close(move c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.close(move c.channel)
 }
 
@@ -373,22 +373,22 @@ pub fn ConformanceServiceClient.into_channel(move c: ConformanceServiceClient) -
     c.channel
 }
 
-pub fn ConformanceServiceClient.unary(mut c: ConformanceServiceClient, req: UnaryRequest) -> UnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unary(mut c: ConformanceServiceClient, req: UnaryRequest) -> UnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.unary_with(mut c, req, move opts)?
 }
 
-pub fn ConformanceServiceClient.unary_with(mut c: ConformanceServiceClient, req: UnaryRequest, move opts: grpc.CallOptions) -> UnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unary_with(mut c: ConformanceServiceClient, req: UnaryRequest, move opts: grpc.CallOptions) -> UnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<UnaryResponse> = ConformanceServiceClient.unary_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn ConformanceServiceClient.unary_reply(mut c: ConformanceServiceClient, req: UnaryRequest) -> grpc.TypedUnary<UnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unary_reply(mut c: ConformanceServiceClient, req: UnaryRequest) -> grpc.TypedUnary<UnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.unary_reply_with(mut c, req, move opts)?
 }
 
-pub fn ConformanceServiceClient.unary_reply_with(mut c: ConformanceServiceClient, req: UnaryRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<UnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unary_reply_with(mut c: ConformanceServiceClient, req: UnaryRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<UnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = UnaryRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, CONFORMANCE_SERVICE_UNARY.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<UnaryResponse, grpc.Status> {
@@ -404,18 +404,18 @@ pub struct ConformanceServiceServerStreamStream {
     priv rx: grpc.CallReceiver
 }
 
-pub fn ConformanceServiceClient.server_stream(mut c: ConformanceServiceClient, req: ServerStreamRequest) -> ConformanceServiceServerStreamStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.server_stream(mut c: ConformanceServiceClient, req: ServerStreamRequest) -> ConformanceServiceServerStreamStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.server_stream_with(mut c, req, move opts)?
 }
 
-pub fn ConformanceServiceClient.server_stream_with(mut c: ConformanceServiceClient, req: ServerStreamRequest, move opts: grpc.CallOptions) -> ConformanceServiceServerStreamStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.server_stream_with(mut c: ConformanceServiceClient, req: ServerStreamRequest, move opts: grpc.CallOptions) -> ConformanceServiceServerStreamStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ServerStreamRequest.encode(req)
     let rx: grpc.CallReceiver = grpc.Channel.server_stream(mut c.channel, CONFORMANCE_SERVICE_SERVER_STREAM.path, wire.view_of(), move opts)?
     ConformanceServiceServerStreamStream { rx }
 }
 
-pub fn ConformanceServiceServerStreamStream.recv(mut s: ConformanceServiceServerStreamStream, mut c: ConformanceServiceClient) -> std.Option<ServerStreamResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceServerStreamStream.recv(mut s: ConformanceServiceServerStreamStream, mut c: ConformanceServiceClient) -> std.Option<ServerStreamResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv(mut c.channel, s.rx,
         |data: [u8], max_bytes: u64| -> std.Result<ServerStreamResponse, grpc.Status> {
             try {
@@ -434,11 +434,11 @@ pub fn ConformanceServiceServerStreamStream.trailers(s: ConformanceServiceServer
     grpc.Channel.trailers(c.channel, s.rx)
 }
 
-pub fn ConformanceServiceServerStreamStream.cancel(mut s: ConformanceServiceServerStreamStream, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn ConformanceServiceServerStreamStream.cancel(mut s: ConformanceServiceServerStreamStream, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, s.rx)
 }
 
-pub fn ConformanceServiceServerStreamStream.close(mut s: ConformanceServiceServerStreamStream, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn ConformanceServiceServerStreamStream.close(mut s: ConformanceServiceServerStreamStream, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, s.rx)
 }
 
@@ -455,31 +455,31 @@ pub struct ConformanceServiceClientStreamCall {
     priv rx: grpc.CallReceiver
 }
 
-pub fn ConformanceServiceClient.client_stream(mut c: ConformanceServiceClient) -> ConformanceServiceClientStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.client_stream(mut c: ConformanceServiceClient) -> ConformanceServiceClientStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.client_stream_with(mut c, move opts)?
 }
 
-pub fn ConformanceServiceClient.client_stream_with(mut c: ConformanceServiceClient, move opts: grpc.CallOptions) -> ConformanceServiceClientStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.client_stream_with(mut c: ConformanceServiceClient, move opts: grpc.CallOptions) -> ConformanceServiceClientStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let (tx, rx) = grpc.Channel.client_stream(mut c.channel, CONFORMANCE_SERVICE_CLIENT_STREAM.path, move opts)?
     ConformanceServiceClientStreamCall { tx, rx }
 }
 
-pub fn ConformanceServiceClientStreamCall.send(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient, msg: ClientStreamRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClientStreamCall.send(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient, msg: ClientStreamRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ClientStreamRequest.encode(msg)
     grpc.Channel.send(mut c.channel, call.tx, wire.view_of())?
 }
 
-pub fn ConformanceServiceClientStreamCall.finish(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClientStreamCall.finish(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.Channel.half_close(mut c.channel, call.tx)?
 }
 
-pub fn ConformanceServiceClientStreamCall.recv(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) -> ClientStreamResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClientStreamCall.recv(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) -> ClientStreamResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<ClientStreamResponse> = ConformanceServiceClientStreamCall.recv_reply(mut call, mut c)?
     reply.value
 }
 
-pub fn ConformanceServiceClientStreamCall.recv_reply(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) -> grpc.TypedUnary<ClientStreamResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClientStreamCall.recv_reply(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) -> grpc.TypedUnary<ClientStreamResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv_one(mut c.channel, call.rx,
         |data: [u8], max_bytes: u64| -> std.Result<ClientStreamResponse, grpc.Status> {
             try {
@@ -506,11 +506,11 @@ pub fn ConformanceServiceClientStreamCall.trailers(call: ConformanceServiceClien
     grpc.Channel.trailers(c.channel, call.rx)
 }
 
-pub fn ConformanceServiceClientStreamCall.cancel(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn ConformanceServiceClientStreamCall.cancel(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, call.rx)
 }
 
-pub fn ConformanceServiceClientStreamCall.close(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn ConformanceServiceClientStreamCall.close(mut call: ConformanceServiceClientStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, call.rx)
 }
 
@@ -519,26 +519,26 @@ pub struct ConformanceServiceBidiStreamCall {
     priv rx: grpc.CallReceiver
 }
 
-pub fn ConformanceServiceClient.bidi_stream(mut c: ConformanceServiceClient) -> ConformanceServiceBidiStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.bidi_stream(mut c: ConformanceServiceClient) -> ConformanceServiceBidiStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.bidi_stream_with(mut c, move opts)?
 }
 
-pub fn ConformanceServiceClient.bidi_stream_with(mut c: ConformanceServiceClient, move opts: grpc.CallOptions) -> ConformanceServiceBidiStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.bidi_stream_with(mut c: ConformanceServiceClient, move opts: grpc.CallOptions) -> ConformanceServiceBidiStreamCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let (tx, rx) = grpc.Channel.bidi_stream(mut c.channel, CONFORMANCE_SERVICE_BIDI_STREAM.path, move opts)?
     ConformanceServiceBidiStreamCall { tx, rx }
 }
 
-pub fn ConformanceServiceBidiStreamCall.send(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient, msg: BidiStreamRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceBidiStreamCall.send(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient, msg: BidiStreamRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = BidiStreamRequest.encode(msg)
     grpc.Channel.send(mut c.channel, call.tx, wire.view_of())?
 }
 
-pub fn ConformanceServiceBidiStreamCall.finish(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceBidiStreamCall.finish(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.Channel.half_close(mut c.channel, call.tx)?
 }
 
-pub fn ConformanceServiceBidiStreamCall.recv(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) -> std.Option<BidiStreamResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceBidiStreamCall.recv(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) -> std.Option<BidiStreamResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv(mut c.channel, call.rx,
         |data: [u8], max_bytes: u64| -> std.Result<BidiStreamResponse, grpc.Status> {
             try {
@@ -565,30 +565,30 @@ pub fn ConformanceServiceBidiStreamCall.trailers(call: ConformanceServiceBidiStr
     grpc.Channel.trailers(c.channel, call.rx)
 }
 
-pub fn ConformanceServiceBidiStreamCall.cancel(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn ConformanceServiceBidiStreamCall.cancel(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, call.rx)
 }
 
-pub fn ConformanceServiceBidiStreamCall.close(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn ConformanceServiceBidiStreamCall.close(mut call: ConformanceServiceBidiStreamCall, mut c: ConformanceServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, call.rx)
 }
 
-pub fn ConformanceServiceClient.unimplemented(mut c: ConformanceServiceClient, req: UnimplementedRequest) -> UnimplementedResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unimplemented(mut c: ConformanceServiceClient, req: UnimplementedRequest) -> UnimplementedResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.unimplemented_with(mut c, req, move opts)?
 }
 
-pub fn ConformanceServiceClient.unimplemented_with(mut c: ConformanceServiceClient, req: UnimplementedRequest, move opts: grpc.CallOptions) -> UnimplementedResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unimplemented_with(mut c: ConformanceServiceClient, req: UnimplementedRequest, move opts: grpc.CallOptions) -> UnimplementedResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<UnimplementedResponse> = ConformanceServiceClient.unimplemented_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn ConformanceServiceClient.unimplemented_reply(mut c: ConformanceServiceClient, req: UnimplementedRequest) -> grpc.TypedUnary<UnimplementedResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unimplemented_reply(mut c: ConformanceServiceClient, req: UnimplementedRequest) -> grpc.TypedUnary<UnimplementedResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.unimplemented_reply_with(mut c, req, move opts)?
 }
 
-pub fn ConformanceServiceClient.unimplemented_reply_with(mut c: ConformanceServiceClient, req: UnimplementedRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<UnimplementedResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.unimplemented_reply_with(mut c: ConformanceServiceClient, req: UnimplementedRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<UnimplementedResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = UnimplementedRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, CONFORMANCE_SERVICE_UNIMPLEMENTED.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<UnimplementedResponse, grpc.Status> {
@@ -600,22 +600,22 @@ pub fn ConformanceServiceClient.unimplemented_reply_with(mut c: ConformanceServi
     )?
 }
 
-pub fn ConformanceServiceClient.idempotent_unary(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest) -> IdempotentUnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.idempotent_unary(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest) -> IdempotentUnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.idempotent_unary_with(mut c, req, move opts)?
 }
 
-pub fn ConformanceServiceClient.idempotent_unary_with(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest, move opts: grpc.CallOptions) -> IdempotentUnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.idempotent_unary_with(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest, move opts: grpc.CallOptions) -> IdempotentUnaryResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<IdempotentUnaryResponse> = ConformanceServiceClient.idempotent_unary_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn ConformanceServiceClient.idempotent_unary_reply(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest) -> grpc.TypedUnary<IdempotentUnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.idempotent_unary_reply(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest) -> grpc.TypedUnary<IdempotentUnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     ConformanceServiceClient.idempotent_unary_reply_with(mut c, req, move opts)?
 }
 
-pub fn ConformanceServiceClient.idempotent_unary_reply_with(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<IdempotentUnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn ConformanceServiceClient.idempotent_unary_reply_with(mut c: ConformanceServiceClient, req: IdempotentUnaryRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<IdempotentUnaryResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = IdempotentUnaryRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, CONFORMANCE_SERVICE_IDEMPOTENT_UNARY.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<IdempotentUnaryResponse, grpc.Status> {

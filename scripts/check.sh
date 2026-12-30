@@ -20,7 +20,7 @@ mkdir -p target
 blood pkg fetch
 
 build_plugins() {
-	(cd "$tools/connect-blood" && export BLOOD_TOOLCHAIN=local && trap 'git checkout -- package.lock' EXIT && blood pkg lock && blood build protoc_gen_blood.main --release -o "$root/target/protoc-gen-blood")
+	(cd "$tools/connect-blood" && export BLOOD_TOOLCHAIN=local && trap 'git checkout -- workspace.blood package.lock' EXIT && sed -i -e 's/toolchain: "0.0.26"/toolchain: "0.0.28"/' -e 's/Grant { via:/Grant { source: .Blood, via:/' workspace.blood && blood pkg lock && blood build protoc_gen_blood.main --release -o "$root/target/protoc-gen-blood")
 	blood build protoc_gen_grpc.main --release -o target/protoc-gen-grpc-blood
 }
 

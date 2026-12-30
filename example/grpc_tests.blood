@@ -42,7 +42,7 @@ impl pets.v1.PetsServer for Shelter {
 }
 
 /// Serves the first client of `listener` until it leaves, for at most five seconds.
-priv fn serve_one(listener: std.os.Fd) -> bool needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+priv fn serve_one(listener: std.os.Fd) -> bool needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     let accepted: std.Option<std.os.Fd> = try { .Some(std.sys.Net.accept(listener)?) } catch { _ => .None }
     let .Some(peer) = accepted else { return false }
     let socket: http.H2Socket = try { http.H2Socket.accept(move peer, http.H2Config.streaming())? } catch { _ => return false }
@@ -57,7 +57,7 @@ priv fn serve_one(listener: std.os.Fd) -> bool needs { std.sys.Net, std.sys.Poll
 @derive(Copy)
 priv enum Call { GetPet, WatchPets, PriceAll, Match }
 
-priv fn call(what: Call, mut client: pets.v1.PetsClient, mut lines: std.Vec<str>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+priv fn call(what: Call, mut client: pets.v1.PetsClient, mut lines: std.Vec<str>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     match what {
         .GetPet => {
             let pet = client.get_pet(pets.v1.GetPetRequest { pet_id: 7 })?
@@ -89,7 +89,7 @@ priv fn call(what: Call, mut client: pets.v1.PetsClient, mut lines: std.Vec<str>
     }
 }
 
-priv fn watch(mut client: pets.v1.PetsClient, names: [str], mut lines: std.Vec<str>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+priv fn watch(mut client: pets.v1.PetsClient, names: [str], mut lines: std.Vec<str>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let watching = client.watch_pets(pets.v1.WatchPetsRequest { names: names.to_vec() })?
     defer watching.close(mut client)
     while watching.recv(mut client)? is .Some(pet) { lines.push(pet.name.clone()) }
@@ -97,7 +97,7 @@ priv fn watch(mut client: pets.v1.PetsClient, names: [str], mut lines: std.Vec<s
 }
 
 /// What `call` saw, and then its error.
-priv fn connect_and_call(port: u16, what: Call) -> std.Vec<str> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
+priv fn connect_and_call(port: u16, what: Call) -> std.Vec<str> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls } {
     let lines: std.Vec<str> = []
     try {
         let config = grpc.ChannelConfig.cleartext("127.0.0.1", port)?.with_private_ips().with_default_timeout_ms(3_000)
@@ -110,7 +110,7 @@ priv fn connect_and_call(port: u16, what: Call) -> std.Vec<str> needs { std.sys.
 
 /// The lines of a client that made one `Call`, and whether the server saw it leave.
 priv fn seen(what: Call) -> std.Vec<str> needs {
-    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, std.tasks.Tasks,
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, std.tasks.Tasks, tls.Tls,
 } fails { std.sys.IoError } {
     let listener: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions { backlog: 4 })?
     defer { std.sys.Net.close(move listener) ?? () }
@@ -125,25 +125,25 @@ priv fn seen(what: Call) -> std.Vec<str> needs {
 }
 
 test "a call with one request and one answer" {
-    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks, tls.Disabled } {
         assert seen(.GetPet)? == ["7 Rex", "failed: no such pet", "left: true"]
     }
 }
 
 test "a stream of answers, which may end in an error" {
-    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks, tls.Disabled } {
         assert seen(.WatchPets)? == ["Rex", "Tom", "the end", "Rex", "failed: only one pet", "left: true"]
     }
 }
 
 test "a stream of requests" {
-    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks, tls.Disabled } {
         assert seen(.PriceAll)? == ["300 cents", "left: true"]
     }
 }
 
 test "both sides stream at once" {
-    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks } {
+    provide { std.sys.Host, http.LiteralLookup, std.tasks.PoolTasks, tls.Disabled } {
         assert seen(.Match)? == ["Rex", "Tom", "ended: true", "left: true"]
     }
 }
