@@ -10,8 +10,8 @@ A `buf` and `protoc` plugin that writes [gRPC](https://grpc.io) clients and serv
 
 - **Pre-alpha**, like Blood itself. APIs will change, and nobody has audited it.
 - **Written mostly by AI.** No person has reviewed every line.
-- **Only Blood 0.0.26 and proto3 schemas** are tested, on Linux x86-64.
-- For Blood 0.0.25 use `v0.3.0`. On 0.0.26 regenerate messages and replace service-specific descriptor types with `proto.MethodDesc`. If a package has no `proto` dependency yet, add `Dep { name: "proto", source: .Blood, caps: [] }` and run `blood pkg lock`.
+- **Only Blood 0.0.30 and proto3 schemas** are tested, on Linux x86-64.
+- For Blood 0.0.26 use `v0.4.0` with connect-blood `v0.9.0`; for 0.0.25 use `v0.3.0`. On 0.0.30 regenerate messages and services: map-bearing messages get `Merger` companions, and generated code now requires `tls.Tls` in `needs` (add `Dep { name: "tls", source: .Blood, caps: [.Fs] }` and provide `tls.Disabled` for plaintext or `tls.Unaudited`/`tls.awslc` for TLS). If a package has no `proto` dependency yet, add `Dep { name: "proto", source: .Blood, caps: [] }` and run `blood pkg lock`.
 - **A thin wrapper.** The generator and the gRPC implementation are Blood's, so their bugs and limits are too. This adds a protoc plugin around them.
 - **Server handlers can't do I/O.** Blood's generated traits allow pure code only, so a handler can't query a database, call another service or read the clock.
 - **A failed call loses its headers and trailers**, in methods that return one answer. The status and its details arrive.
@@ -37,10 +37,11 @@ git clone https://github.com/j4mesim/grpc-blood && cd grpc-blood
 blood pkg fetch
 blood build protoc_gen_grpc.main --release -o protoc-gen-grpc-blood
 
-git clone --branch v0.8.0 https://github.com/j4mesim/connect-blood && cd connect-blood
-# Build the released message plugin with Blood 0.0.26 instead of its 0.0.25 pin.
-BLOOD_TOOLCHAIN=local blood pkg lock
-BLOOD_TOOLCHAIN=local blood build protoc_gen_blood.main --release -o protoc-gen-blood
+git clone --branch v0.9.0 https://github.com/j4mesim/connect-blood && cd connect-blood
+# Build the released message plugin with Blood 0.0.28: bump its 0.0.26 workspace first.
+sed -i -e 's/toolchain: "0.0.26"/toolchain: "0.0.30"/' -e 's/Grant { via:/Grant { source: .Blood, via:/' workspace.blood
+blood pkg lock
+blood build protoc_gen_blood.main --release -o protoc-gen-blood
 ```
 
 Point [buf](https://buf.build/docs/cli/) at both in `buf.gen.yaml`, then run `buf generate`:
@@ -65,17 +66,17 @@ deps: [
     Dep { name: "grpc", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     Dep { name: "proto", source: .Blood, caps: [] }
+    Dep { name: "tls", source: .Blood, caps: [.Fs] }
 ]
 grants: [
-    Grant { via: ["http", "schedule"], caps: [.Clock] }
-    Grant { via: ["http", "tls"], caps: [.Fs] }
-    Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
+    Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }
 ]
 ```
 
 Then run `blood pkg lock`.
 
-If your own code uses TLS and needs a direct `tls` dependency (for example to name `tls.TrustStore`), add `Dep { name: "tls", source: .Blood, caps: [.Fs] }` and remove `Grant { via: ["http", "tls"], caps: [.Fs] }`; a direct dependency's authority stays on its own edge, not a grant.
+Blood 0.0.28 makes `tls.Tls` and `crypto.Crypto` explicit capabilities, and the generated gRPC code requires `tls.Tls`. Provide a layer at `main` or each test: `tls.Disabled` for plaintext or `tls.Unaudited`/`tls.awslc` for TLS. The direct `tls` dependency above replaces the old `http -> tls` grant.
 
 ## Use
 
@@ -105,7 +106,7 @@ defer pets.v1.PetsClient.close(move client)
 let pet = client.get_pet(pets.v1.GetPetRequest { pet_id: 7 })?
 ```
 
-[`example/grpc_tests.blood`](example/grpc_tests.blood) has a client and server for every shape of call, including both sides streaming at once. Blood's [`grpc` README](https://github.com/anomalyco/blood/tree/v0.0.26/pkg/grpc) covers TLS, limits, deadlines and compression.
+[`example/grpc_tests.blood`](example/grpc_tests.blood) has a client and server for every shape of call, including both sides streaming at once. Blood's [`grpc` README](https://github.com/anomalyco/blood/tree/v0.0.30/pkg/grpc) covers TLS, limits, deadlines and compression.
 
 ## Tested against Go
 

@@ -85,7 +85,7 @@ pub fn PetsClient.new(move channel: grpc.Channel) -> PetsClient {
     PetsClient { channel }
 }
 
-pub fn PetsClient.close(move c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn PetsClient.close(move c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.close(move c.channel)
 }
 
@@ -93,22 +93,22 @@ pub fn PetsClient.into_channel(move c: PetsClient) -> grpc.Channel {
     c.channel
 }
 
-pub fn PetsClient.get_pet(mut c: PetsClient, req: GetPetRequest) -> Pet needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.get_pet(mut c: PetsClient, req: GetPetRequest) -> Pet needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     PetsClient.get_pet_with(mut c, req, move opts)?
 }
 
-pub fn PetsClient.get_pet_with(mut c: PetsClient, req: GetPetRequest, move opts: grpc.CallOptions) -> Pet needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.get_pet_with(mut c: PetsClient, req: GetPetRequest, move opts: grpc.CallOptions) -> Pet needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<Pet> = PetsClient.get_pet_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn PetsClient.get_pet_reply(mut c: PetsClient, req: GetPetRequest) -> grpc.TypedUnary<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.get_pet_reply(mut c: PetsClient, req: GetPetRequest) -> grpc.TypedUnary<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     PetsClient.get_pet_reply_with(mut c, req, move opts)?
 }
 
-pub fn PetsClient.get_pet_reply_with(mut c: PetsClient, req: GetPetRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.get_pet_reply_with(mut c: PetsClient, req: GetPetRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = GetPetRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, PETS_GET_PET.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<Pet, grpc.Status> {
@@ -124,18 +124,18 @@ pub struct PetsWatchPetsStream {
     priv rx: grpc.CallReceiver
 }
 
-pub fn PetsClient.watch_pets(mut c: PetsClient, req: WatchPetsRequest) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.watch_pets(mut c: PetsClient, req: WatchPetsRequest) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     PetsClient.watch_pets_with(mut c, req, move opts)?
 }
 
-pub fn PetsClient.watch_pets_with(mut c: PetsClient, req: WatchPetsRequest, move opts: grpc.CallOptions) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.watch_pets_with(mut c: PetsClient, req: WatchPetsRequest, move opts: grpc.CallOptions) -> PetsWatchPetsStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = WatchPetsRequest.encode(req)
     let rx: grpc.CallReceiver = grpc.Channel.server_stream(mut c.channel, PETS_WATCH_PETS.path, wire.view_of(), move opts)?
     PetsWatchPetsStream { rx }
 }
 
-pub fn PetsWatchPetsStream.recv(mut s: PetsWatchPetsStream, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsWatchPetsStream.recv(mut s: PetsWatchPetsStream, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv(mut c.channel, s.rx,
         |data: [u8], max_bytes: u64| -> std.Result<Pet, grpc.Status> {
             try {
@@ -154,11 +154,11 @@ pub fn PetsWatchPetsStream.trailers(s: PetsWatchPetsStream, c: PetsClient) -> gr
     grpc.Channel.trailers(c.channel, s.rx)
 }
 
-pub fn PetsWatchPetsStream.cancel(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn PetsWatchPetsStream.cancel(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, s.rx)
 }
 
-pub fn PetsWatchPetsStream.close(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn PetsWatchPetsStream.close(mut s: PetsWatchPetsStream, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, s.rx)
 }
 
@@ -175,31 +175,31 @@ pub struct PetsPriceAllCall {
     priv rx: grpc.CallReceiver
 }
 
-pub fn PetsClient.price_all(mut c: PetsClient) -> PetsPriceAllCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.price_all(mut c: PetsClient) -> PetsPriceAllCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     PetsClient.price_all_with(mut c, move opts)?
 }
 
-pub fn PetsClient.price_all_with(mut c: PetsClient, move opts: grpc.CallOptions) -> PetsPriceAllCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.price_all_with(mut c: PetsClient, move opts: grpc.CallOptions) -> PetsPriceAllCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let (tx, rx) = grpc.Channel.client_stream(mut c.channel, PETS_PRICE_ALL.path, move opts)?
     PetsPriceAllCall { tx, rx }
 }
 
-pub fn PetsPriceAllCall.send(mut call: PetsPriceAllCall, mut c: PetsClient, msg: Pet) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsPriceAllCall.send(mut call: PetsPriceAllCall, mut c: PetsClient, msg: Pet) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = Pet.encode(msg)
     grpc.Channel.send(mut c.channel, call.tx, wire.view_of())?
 }
 
-pub fn PetsPriceAllCall.finish(mut call: PetsPriceAllCall, mut c: PetsClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsPriceAllCall.finish(mut call: PetsPriceAllCall, mut c: PetsClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.Channel.half_close(mut c.channel, call.tx)?
 }
 
-pub fn PetsPriceAllCall.recv(mut call: PetsPriceAllCall, mut c: PetsClient) -> money.Price needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsPriceAllCall.recv(mut call: PetsPriceAllCall, mut c: PetsClient) -> money.Price needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<money.Price> = PetsPriceAllCall.recv_reply(mut call, mut c)?
     reply.value
 }
 
-pub fn PetsPriceAllCall.recv_reply(mut call: PetsPriceAllCall, mut c: PetsClient) -> grpc.TypedUnary<money.Price> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsPriceAllCall.recv_reply(mut call: PetsPriceAllCall, mut c: PetsClient) -> grpc.TypedUnary<money.Price> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv_one(mut c.channel, call.rx,
         |data: [u8], max_bytes: u64| -> std.Result<money.Price, grpc.Status> {
             try {
@@ -226,11 +226,11 @@ pub fn PetsPriceAllCall.trailers(call: PetsPriceAllCall, c: PetsClient) -> grpc.
     grpc.Channel.trailers(c.channel, call.rx)
 }
 
-pub fn PetsPriceAllCall.cancel(mut call: PetsPriceAllCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn PetsPriceAllCall.cancel(mut call: PetsPriceAllCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, call.rx)
 }
 
-pub fn PetsPriceAllCall.close(mut call: PetsPriceAllCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn PetsPriceAllCall.close(mut call: PetsPriceAllCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, call.rx)
 }
 
@@ -239,26 +239,26 @@ pub struct PetsMatchCall {
     priv rx: grpc.CallReceiver
 }
 
-pub fn PetsClient.r#match(mut c: PetsClient) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.r#match(mut c: PetsClient) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     PetsClient.match_with(mut c, move opts)?
 }
 
-pub fn PetsClient.match_with(mut c: PetsClient, move opts: grpc.CallOptions) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsClient.match_with(mut c: PetsClient, move opts: grpc.CallOptions) -> PetsMatchCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let (tx, rx) = grpc.Channel.bidi_stream(mut c.channel, PETS_MATCH.path, move opts)?
     PetsMatchCall { tx, rx }
 }
 
-pub fn PetsMatchCall.send(mut call: PetsMatchCall, mut c: PetsClient, msg: MatchRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsMatchCall.send(mut call: PetsMatchCall, mut c: PetsClient, msg: MatchRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = MatchRequest.encode(msg)
     grpc.Channel.send(mut c.channel, call.tx, wire.view_of())?
 }
 
-pub fn PetsMatchCall.finish(mut call: PetsMatchCall, mut c: PetsClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsMatchCall.finish(mut call: PetsMatchCall, mut c: PetsClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.Channel.half_close(mut c.channel, call.tx)?
 }
 
-pub fn PetsMatchCall.recv(mut call: PetsMatchCall, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn PetsMatchCall.recv(mut call: PetsMatchCall, mut c: PetsClient) -> std.Option<Pet> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv(mut c.channel, call.rx,
         |data: [u8], max_bytes: u64| -> std.Result<Pet, grpc.Status> {
             try {
@@ -285,11 +285,11 @@ pub fn PetsMatchCall.trailers(call: PetsMatchCall, c: PetsClient) -> grpc.Metada
     grpc.Channel.trailers(c.channel, call.rx)
 }
 
-pub fn PetsMatchCall.cancel(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn PetsMatchCall.cancel(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, call.rx)
 }
 
-pub fn PetsMatchCall.close(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn PetsMatchCall.close(mut call: PetsMatchCall, mut c: PetsClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, call.rx)
 }
 

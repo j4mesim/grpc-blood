@@ -2,7 +2,7 @@
 namespace conformance
 
 priv fn run_client() needs {
-    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup,
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls,
 } fails { std.sys.IoError, proto.Error } {
     let input = std.bytes.Bytes.new()
     while read_message(mut input)? is .Some(message) {
@@ -25,7 +25,7 @@ priv fn options_of(request: connectrpc.conformance.v1.ClientCompatRequest) -> gr
 priv fn call(
     request: connectrpc.conformance.v1.ClientCompatRequest,
     mut answers: connectrpc.conformance.v1.ClientResponseResult,
-) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } fails { grpc.Status } {
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls } fails { grpc.Status } {
     let config = grpc.ChannelConfig.cleartext(request.host, request.port.to_u16())?.with_private_ips().without_default_timeout()
     if request.message_receive_limit > 0 {
         config = config.with_envelope_limits(grpc.EnvelopeLimits { max_recv_message_bytes: request.message_receive_limit.to_u64() })
@@ -62,7 +62,7 @@ priv fn server_stream(
     request: connectrpc.conformance.v1.ClientCompatRequest,
     mut client: connectrpc.conformance.v1.ConformanceServiceClient,
     mut answers: connectrpc.conformance.v1.ClientResponseResult,
-) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let messages = sent(request, { bytes => try connectrpc.conformance.v1.ServerStreamRequest.decode(bytes, proto.Options {}) })?
     let cancel = cancel_of(request)
     pause(request.request_delay_ms)
@@ -83,7 +83,7 @@ priv fn client_stream(
     request: connectrpc.conformance.v1.ClientCompatRequest,
     mut client: connectrpc.conformance.v1.ConformanceServiceClient,
     mut answers: connectrpc.conformance.v1.ClientResponseResult,
-) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let messages = sent(request, { bytes => try connectrpc.conformance.v1.ClientStreamRequest.decode(bytes, proto.Options {}) })?
     let cancel = cancel_of(request)
     let stream = client.client_stream_with(options_of(request)?)?
@@ -104,7 +104,7 @@ priv fn bidi_stream(
     request: connectrpc.conformance.v1.ClientCompatRequest,
     mut client: connectrpc.conformance.v1.ConformanceServiceClient,
     mut answers: connectrpc.conformance.v1.ClientResponseResult,
-) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let messages = sent(request, { bytes => try connectrpc.conformance.v1.BidiStreamRequest.decode(bytes, proto.Options {}) })?
     let cancel = cancel_of(request)
     let stream = client.bidi_stream_with(options_of(request)?)?

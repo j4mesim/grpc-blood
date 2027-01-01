@@ -182,7 +182,7 @@ priv const MAX_CLIENTS: u64 = 256
 /// Reads the suite's request, says which port was chosen, then serves until killed: with `grpc.serve_reactor`, or with a
 /// `grpc.ServerConnection` for each client.
 priv fn run_server(by_connection: bool) needs {
-    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks, http.HostLookup,
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks, http.HostLookup, tls.Tls,
 } fails { std.sys.IoError, proto.Error } {
     let input = std.bytes.Bytes.new()
     let .Some(message) = read_message(mut input)? else { return }
@@ -193,7 +193,7 @@ priv fn run_server(by_connection: bool) needs {
 }
 
 priv fn serve_by_connection(limits: grpc.EnvelopeLimits) needs {
-    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.tasks.Tasks,
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.tasks.Tasks, tls.Tls,
 } fails { std.sys.IoError } {
     let listener = listen()?
     defer std.sys.Net.close_quiet(move listener)
@@ -207,7 +207,7 @@ priv fn serve_by_connection(limits: grpc.EnvelopeLimits) needs {
 
 /// `serve_reactor` opens the port itself and doesn't say when it has, so another task waits for that.
 priv fn serve_with_reactor() needs {
-    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks, http.HostLookup,
+    std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks, http.HostLookup, tls.Tls,
 } fails { std.sys.IoError } {
     let port = free_port()?
     scope {
@@ -220,17 +220,17 @@ priv fn serve_with_reactor() needs {
     }
 }
 
-priv fn listen() -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+priv fn listen() -> std.os.Fd needs { std.sys.Net, tls.Tls } fails { std.sys.IoError } {
     std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions { backlog: 128 })?
 }
 
-priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+priv fn free_port() -> u16 needs { std.sys.Net, tls.Tls } fails { std.sys.IoError } {
     let listener = listen()?
     defer std.sys.Net.close_quiet(move listener)
     std.sys.Net.local_port(listener)?
 }
 
-priv fn serve_clients(listener: std.os.Fd, limits: grpc.EnvelopeLimits) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+priv fn serve_clients(listener: std.os.Fd, limits: grpc.EnvelopeLimits) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     while true {
         let accepted: Option<http.H2Socket> = try { .Some(http.H2Socket.accept(std.sys.Net.accept(listener)?, http.H2Config.streaming())?) } catch { _ => .None }
         let .Some(socket) = move accepted else { continue }
@@ -241,7 +241,7 @@ priv fn serve_clients(listener: std.os.Fd, limits: grpc.EnvelopeLimits) needs { 
     }
 }
 
-priv fn wait_until_open(port: u16) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
+priv fn wait_until_open(port: u16) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls } {
     loop {
         let opened: Result<grpc.Channel, grpc.Status> = try {
             grpc.Channel.open(grpc.ChannelConfig.cleartext("127.0.0.1", port)?.with_private_ips())?
